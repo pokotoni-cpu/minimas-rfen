@@ -179,7 +179,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
 .mi-club{border-color:var(--agua-light)!important;border-left-width:5px!important;background:rgba(0,119,182,.10)!important;box-shadow:0 1px 6px rgba(0,119,182,.14);}
 .mi-club .ranking-nombre{color:var(--agua-light);}
 .chip-yo{display:inline-block;background:var(--agua-light);color:#fff;border-radius:6px;padding:1px 7px;font-size:16px;font-weight:700;letter-spacing:.4px;vertical-align:middle;margin-left:6px;}
-.toast{position:fixed;bottom:88px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--verde);color:#003d2e;padding:10px 20px;border-radius:50px;font-weight:600;font-size:18px;opacity:0;transition:all .3s;z-index:300;white-space:nowrap;}
+.toast{position:fixed;bottom:88px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--verde);color:#003d2e;padding:12px 18px;border-radius:14px;font-weight:600;font-size:18px;line-height:1.4;text-align:center;max-width:min(92vw,440px);width:max-content;box-shadow:0 6px 24px rgba(0,0,0,.16);opacity:0;transition:all .3s;z-index:300;white-space:normal;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 @media(min-width:480px){.app{border-left:1px solid var(--card-border);border-right:1px solid var(--card-border);}}
 </style>
@@ -1413,7 +1413,7 @@ let filtroEstilo='Libres', filtroPiscina=50, cronoTipo='electronico';
 let rankingScope='todos', equipoScope='club';
 
 // -- HELPERS ----------------------------------------------
-function showToast(msg,err=false){const el=document.getElementById('toast');el.textContent=msg;el.style.background=err?'#ef233c':'var(--verde)';el.style.color=err?'#fff':'#003d2e';el.classList.add('show');setTimeout(()=>el.classList.remove('show'),3000);}
+function showToast(msg,err=false){const el=document.getElementById('toast');el.textContent=msg;el.style.background=err?'#ef233c':'var(--verde)';el.style.color=err?'#fff':'#003d2e';el.classList.add('show');setTimeout(()=>el.classList.remove('show'), Math.min(9000, 3000 + String(msg).length * 60));}
 function marcaHtml(m,mostrarNombre=false,pos=null){
   const terr = territorioDe(usuario);
   let ev = null;
