@@ -1237,27 +1237,32 @@ function badgeTerritorialFila(m){
 function badgesParaLive(ev, r, swimSeg){
   if(!usuario || !(swimSeg > 0)) return '';
   if(ev && ev.isrelay) return '';
+
   const estiloApp = mapearEstiloLive(ev.stroke !== undefined ? ev.stroke : ev.styleid);
   const piscina = (typeof liveCompeticionCourse !== 'undefined' && liveCompeticionCourse === 1) ? 50 : 25;
   const distTxt = String(ev.distance || '');
   const distNum = parseInt((distTxt.split('x').pop() || '').replace(/[^0-9]/g, '')) || 0;
   if(!distNum) return '';
+
   const atleta = (typeof liveAtletasData !== 'undefined' && (liveAtletasData[r.athleteid] || liveAtletasData[r.uniqueid])) || {};
   const ano = atleta.yob || anoDeCategoria(r.agetext) || usuario.ano;
   const sexo = (r.gender === '2' || r.gender === 2) ? 'F' : ((r.gender === '1' || r.gender === 1) ? 'M' : usuario.sexo);
+
   const e = evaluarMarca({
     anoNacimiento: ano, sexo, territorio: territorioDe(usuario), estilo: estiloApp,
     distancia: distNum, piscina, crono: 'electronico', seg: swimSeg, fecha: new Date()
   });
-  let html = '';
-  if(e.nacional){
-    html += e.nacional.alcanzada
-      ? '<span class="result-minima badge-si">✓ MÍN</span>'
-      : `<span class="result-minima" style="background:rgba(26,26,46,.05);color:rgba(90,107,125,.6);border:1px solid rgba(26,26,46,.08);">+${e.nacional.diferencia.toFixed(2)}s</span>`;
+
+  const conNacional = !!(e.nacional && e.nacional.alcanzada);
+  const conAutonomica = !!(e.territorial && e.territorial.alcanzada);
+
+  let html = sellosMinima(conNacional, conAutonomica, territorioDe(usuario), 11);
+
+  // Si no llega a la nacional, se dice cuánto le falta
+  if(e.nacional && !conNacional){
+    html += `<span style="display:inline-block;background:rgba(26,26,46,.05);color:rgba(90,107,125,.75);border:1px solid rgba(26,26,46,.08);border-radius:6px;padding:1px 6px;font-size:16px;font-weight:600;">+${e.nacional.diferencia.toFixed(2)}s</span>`;
   }
-  if(e.territorial && e.territorial.alcanzada){
-    html += `<span class="result-minima" style="background:rgba(255,165,0,.15);border:1px solid rgba(255,165,0,.4);color:#e08800;">${etiquetaNivelMinima(e)}</span>`;
-  }
+
   return html;
 }
 
