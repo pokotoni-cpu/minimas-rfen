@@ -2201,7 +2201,7 @@ function superoEntrada(entrada, tiempo){
 // Tabla de pruebas del nadador: prueba · puesto · inscripción · tiempo
 function htmlPruebasAtleta(id){
   const lista = LIVE_PRUEBAS.porAtleta[String(id)] || [];
-  if(!lista.length) return '<div style="font-size:17px;color:#93a3b5;">Sin pruebas cargadas</div>';
+  if(!lista.length) return '<div style="font-size:17px;color:#93a3b5;line-height:1.4;">Inscrito, sin resultado publicado todavía</div>';
 
   const filas = lista.map(p => {
     const nombre = typeof getNombreEvento === 'function' ? getNombreEvento(p.ev) : '';
@@ -2307,8 +2307,13 @@ function renderVistaNadadoresClub(soloLista){
     </div>`;
   }).join('');
 
+  const conResultados = lista.filter(a => (LIVE_PRUEBAS.porAtleta[String(a.id)] || []).length).length;
+  const resumen = conResultados === lista.length
+    ? `${lista.length} nadador${lista.length === 1 ? '' : 'es'}`
+    : `${lista.length} nadador${lista.length === 1 ? '' : 'es'} · ${conResultados} con resultado`;
+
   cont.innerHTML = selector + tabs +
-    `<div style="font-size:17px;color:#5a6b7d;margin-bottom:10px;">${lista.length} nadador${lista.length === 1 ? '' : 'es'}</div>` +
+    `<div style="font-size:17px;color:#5a6b7d;margin-bottom:10px;">${resumen}</div>` +
     tarjetas;
 }
 
@@ -2373,7 +2378,7 @@ async function abrirCompeticion(id){
       liveEventosData=Object.values(eventos).filter(v=>{
         if(typeof v!=='object'||!v.id)return false;
         // Excluir entradas vacías de sincronización (round 11, sin distance/stroke/stylename)
-        if(v.round==='11'&&!v.distance&&!v.stroke&&!v.stylename)return false;
+        if(!v.distance&&!v.stylename)return false;
         return v.stroke!==undefined||v.stylename!==undefined;
       });
     }
@@ -5467,12 +5472,22 @@ function cabeceraActa(lineas){
     if(resto && !ETIQUETAS_FICHA.test(resto)){
       sede = resto;
     }else{
-      // pdf.js puede juntar las columnas: "22 de Nov de 2026 10.00/ 17.00 L´ALCUDIA"
+      // pdf.js puede juntar las columnas:
+      //   "22 de Nov de 2026 10.00/ 17.00 L´ALCUDIA"
+      //   "28 de Nov de 2026 17:00(15:30 Calentamiento) CASTELLÓN"
       const sig = L[iLoc + 1] || '';
-      const conHora = sig.match(/(\d{1,2}[.:]\d{2}\s*(?:\/\s*\d{1,2}[.:]\d{2})?)\s+(.+)$/);
-      if(conHora){
-        sede = conHora[2].trim();
+      const parentesis = sig.lastIndexOf(')');
+
+      if(parentesis >= 0 && sig.slice(parentesis + 1).trim()){
+        sede = sig.slice(parentesis + 1).trim();
       }else{
+        const horas = [...sig.matchAll(/\d{1,2}[.:]\d{2}/g)];
+        const ultima = horas[horas.length - 1];
+        const trasHora = ultima ? sig.slice(ultima.index + ultima[0].length).replace(/^[\s\/]+/, '').trim() : '';
+        if(trasHora){ sede = trasHora; }
+      }
+
+      if(!sede){
         for(let i = iLoc + 1; i < Math.min(iLoc + 4, L.length); i++){
           // "L´ALCUDIA" va en mayúsculas, así que aquí no se descarta por eso
           if(L[i] && !ETIQUETAS_FICHA.test(L[i])){ sede = L[i]; break; }
@@ -5528,11 +5543,14 @@ async function leerLineasActa(arrayBuffer){
 // lector de markdown solo devuelve la primera página, así que se lee el HTML
 // tal cual a través del proxy y se sacan todas las actas.
 
+// No solo la liga: los campeonatos autonómicos y los trofeos también publican
+// sus actas en las mismas rutas.
 const PAGINAS_LIGAS = [
   'https://www.fncv.es/natacion-ligas',
   'https://www.fncv.es/natacion-ligas?t=9&p=1',
-  'https://www.fncv.es/natacion-ligas?t=9&p=2',
-  'https://www.fncv.es/natacion-ligas?t=9&p=3'
+  'https://www.fncv.es/natacion-competiciones-autonomicas',
+  'https://www.fncv.es/natacion-trofeos-federativos',
+  'https://www.fncv.es/natacion-trofeos-clubes'
 ];
 
 // Nombre de archivo → clave estable (sin espacios ni acentos raros)
