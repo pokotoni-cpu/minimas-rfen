@@ -5105,7 +5105,9 @@ function abrirProgreso(estilo, distancia){
 const LIVE_STOPWORDS = [
   'de', 'la', 'el', 'los', 'las', 'y', 'del', 'en', 'por', 'con',
   'liga', 'jornada', 'campeonato', 'trofeo', 'copa', 'fase', 'control',
-  'memorial', 'internacional', 'ciudad', 'ciutat', 'natacion', 'prueba', 'pruebas'
+  'memorial', 'internacional', 'ciudad', 'ciutat', 'natacion', 'prueba', 'pruebas',
+  'temporada', 'edicion', 'division', 'división', 'segunda', 'segundo', 'primera', 'primero',
+  'tercera', 'tercero', 'jornadas', 'anual'
 ];
 
 function tokensLive(txt){
@@ -5142,14 +5144,24 @@ function buscarCompeticionLive(nombre, iso, competiciones){
 
     const suyos = new Set(tokensLive(c.name));
     let comunes = 0;
-    mio.forEach(t => { if(suyos.has(t)) comunes++; });
+    let palabraLarga = false;
+    mio.forEach(t => {
+      if(suyos.has(t)){ comunes++; if(t.length >= 6) palabraLarga = true; }
+    });
+
+    // Con una sola palabra en común solo vale si es distintiva ("benjamín",
+    // "distancia"); "liga" o "jornada" ya están descartadas de entrada.
+    if(comunes < 2 && !palabraLarga) return;
+
     const union = new Set([...mio, ...suyos]).size;
     const parecido = union ? comunes / union : 0;
 
     if(parecido > mejorPunto){ mejorPunto = parecido; mejor = c; }
   });
 
-  return mejorPunto >= 0.5 ? mejor : null;
+  // La federación y el live no nombran igual ("Fase territorial" vs
+  // "Campeonato autonómico"), así que con dos palabras y la fecha basta.
+  return mejorPunto >= 0.35 ? mejor : null;
 }
 
 // Abre el live en esa competición (o deja la lista si no la encuentra)
@@ -5166,6 +5178,7 @@ async function irAlLiveDe(nombre, iso){
   }
 
   if(typeof LIVE_MEETS !== 'undefined') LIVE_MEETS.set(String(competicion.id), competicion.name || '');
+  showToast('Abriendo: ' + (competicion.name || '').slice(0, 40));
   abrirCompeticion(competicion.id);
 }
 
