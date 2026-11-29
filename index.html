@@ -2582,6 +2582,7 @@ function renderResultRow(r,ev,i,etiqueta){
   const atleta=liveAtletasData[r.athleteid]||liveAtletasData[r.uniqueid]||{};
   const nombre=esc(r.nametext||(atleta.lastname?`${atleta.lastname}, ${atleta.firstname}`:'—'));
   const club=esc(r.clubname||atleta.club||'');
+
   const swimRaw=String(r.swimtime||r.time||'').replace(',','.');
   let swimSeg=0;
   if(swimRaw.includes(':')){
@@ -2589,41 +2590,54 @@ function renderResultRow(r,ev,i,etiqueta){
     if(p.length===3) swimSeg=parseInt(p[0])*3600+parseInt(p[1])*60+parseFloat(p[2]||0);
     else swimSeg=parseInt(p[0])*60+parseFloat(p[1]||0);
   } else { swimSeg=parseFloat(swimRaw)||0; }
+
   const tiempo=swimSeg>0?formatTiempoLive(swimSeg*100):'--:--.--';
-  const miClub=(usuario?.club||'').toUpperCase();
   const esMiClub=liveMiClubCode && String(r.clubid)===String(liveMiClubCode);
   const pos=r.place||r.rank||i+1;
   const posClass=pos===1?'gold':pos===2?'silver':pos===3?'bronze':'';
 
   const badgeMinima = badgesParaLive(ev, r, swimSeg);
-  let entryStr='';
-  if(r.entrytime&&r.entrytime!==''){
+
+  // Entrada: va debajo del nombre, no a la derecha, para que no aplaste el nombre
+  let entryLine='';
+  if(r.entrytime && r.entrytime!==''){
     const entRaw=String(r.entrytime).replace(',','.');
     let entSeg=0;
     if(entRaw.includes(':')){const p=entRaw.split(':');entSeg=parseInt(p[0])*60+parseFloat(p[1]||0);}
     else entSeg=parseFloat(entRaw)||0;
-    if(entSeg>0&&swimSeg>0){
+
+    if(entSeg>0 && swimSeg>0){
       const diff=swimSeg-entSeg;
-      const diffStr=diff<=0?`<span style="color:var(--verde);font-size:19px;">🚀${Math.abs(diff).toFixed(2)}s</span>`:`<span style="color:#ff6b81;font-size:19px;">▲${diff.toFixed(2)}s</span>`;
+      const diffStr = diff<=0
+        ? `<span style="color:var(--verde);font-weight:700;">🚀 ${Math.abs(diff).toFixed(2)}s</span>`
+        : `<span style="color:#ff6b81;font-weight:700;">▲ ${diff.toFixed(2)}s</span>`;
       const piscinaIns=(r.entrycourse==='1'||r.entrycourse===1)?'50m':'25m';
-      entryStr=`<div style="font-size:19px;color:rgba(90,107,125,.6);">Ins: ${formatTiempoLive(entSeg*100)} (${piscinaIns}) ${diffStr}</div>`;
+      entryLine = `<div style="font-size:19px;color:rgba(90,107,125,.65);margin-top:2px;">
+        Ins: ${formatTiempoLive(entSeg*100)} (${piscinaIns}) ${diffStr}
+      </div>`;
     }
   }
-  const serieStr = r.heatinfo?.code ? ` · Serie ${r.heatinfo.code}${r.lane?', calle '+r.lane:''}` : (r.lane?` · Calle ${r.lane}`:'');
-  const etiquetaHtml = etiqueta ? `<span style="font-size:12px;font-weight:700;color:${etiqueta==='GENERAL'?'var(--amarillo)':'var(--agua-light)'};background:${etiqueta==='GENERAL'?'rgba(255,214,10,.12)':'rgba(0,119,182,.1)'};padding:1px 6px;border-radius:6px;margin-left:4px;">${etiqueta}</span>` : '';
+
+  const serieStr = r.heatinfo?.code
+    ? ` · Serie ${r.heatinfo.code}${r.lane?', calle '+r.lane:''}`
+    : (r.lane?` · Calle ${r.lane}`:'');
+
+  const etiquetaHtml = etiqueta
+    ? `<span style="font-size:16px;font-weight:700;color:${etiqueta==='GENERAL'?'var(--amarillo)':'var(--agua-light)'};background:${etiqueta==='GENERAL'?'rgba(255,214,10,.12)':'rgba(0,119,182,.1)'};padding:1px 6px;border-radius:6px;margin-left:4px;">${etiqueta}</span>`
+    : '';
+
   const athleteIdStr = r.athleteid || r.uniqueid || '';
-  return `<div class="result-row${esMiClub?' mi-club':''}" onclick="abrirPerfilNadadorLive('${athleteIdStr}')" style="cursor:pointer;">
-    <div class="result-pos ${posClass}">${pos}</div>
-    <div class="result-nombre">
-      <div class="result-nombre-text">${nombre}${etiquetaHtml}</div>
-      <div class="result-club-text">${club}${r.agetext?' · '+r.agetext:''}${serieStr}</div>
-    </div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:1px;">
-      <div style="display:flex;align-items:center;gap:4px;">
-        <div class="result-tiempo">${tiempo}</div>
-        ${badgeMinima}
+
+  return `<div class="result-row${esMiClub?' mi-club':''}" onclick="abrirPerfilNadadorLive('${athleteIdStr}')" style="cursor:pointer;align-items:flex-start;padding:9px 10px;">
+    <div class="result-pos ${posClass}" style="flex-shrink:0;">${pos}</div>
+    <div style="flex:1;min-width:0;">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+        <div class="result-nombre-text">${nombre}${etiquetaHtml}</div>
+        <div class="result-tiempo" style="flex-shrink:0;">${tiempo}</div>
       </div>
-      ${entryStr}
+      <div class="result-club-text" style="overflow-wrap:anywhere;">${club}${r.agetext?' · '+r.agetext:''}${serieStr}</div>
+      ${entryLine}
+      ${badgeMinima ? `<div style="margin-top:4px;">${badgeMinima}</div>` : ''}
     </div>
   </div>`;
 }
