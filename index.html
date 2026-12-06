@@ -2527,7 +2527,7 @@ async function renderVistaResultados(){
     const gruposF=grupos.map(g=>({nombre:g.nombre, results:filtrarClub(g.results)})).filter(g=>g.results.length);
 
     if(!gruposF.length){
-      cont.innerHTML=backBtn+titulo+'<div class="empty-state"><div class="empty-icon">🏁</div><div class="empty-text">Sin inscritos para este filtro</div></div>';
+      cont.innerHTML=backBtn+titulo+`<div class="empty-state"><div class="empty-icon">🏁</div><div class="empty-text">${(data && data.status <= 1) ? 'El live aún no ha publicado los inscritos de esta prueba' : 'Sin inscritos para este filtro'}</div></div>`;
       return;
     }
 
@@ -2707,7 +2707,7 @@ function getAgegroupStr(ev){
   if(!ev.agegroup)return '';
   if(typeof ev.agegroup==='object'){
     if(ev.agegroup.name)return ev.agegroup.name;
-    if(ev.agegroup.min&&ev.agegroup.max)return `${ev.agegroup.min}-${ev.agegroup.max} años`;
+    if(+ev.agegroup.min>0 && +ev.agegroup.max>0)return `${ev.agegroup.min}-${ev.agegroup.max} años`;
     return '';
   }
   return ev.agegroup;
