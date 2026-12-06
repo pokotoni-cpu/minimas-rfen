@@ -6457,7 +6457,16 @@ async function publicarNormativasRfen(){
     boton.style.display = 'none';
     await cargarMinimas(true);
   }catch(e){
-    if(estado) estado.textContent = 'Error al publicar: ' + e.message;
+    const msg = e.message || 'error';
+    if(estado){
+      estado.innerHTML = esc('Error al publicar: ' + msg) +
+        (/row-level security/i.test(msg)
+          ? '<div style="font-size:19px;color:#8a2c33;margin-top:6px;line-height:1.45;">' +
+            'La base no deja escribir las mínimas nacionales a tu usuario. ' +
+            'Hay que ejecutar <strong>sql/15-minimas-nacionales.sql</strong> en Supabase.' +
+            '</div>'
+          : '');
+    }
   }finally{
     boton.disabled = false;
   }
