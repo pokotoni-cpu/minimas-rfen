@@ -504,6 +504,17 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
         <button class="btn-primary" style="margin-top:8px;" onclick="leerPdfAdmin()">Leer PDF</button>
         <div id="admPdfEstado" style="font-size:17px;margin-top:8px;line-height:1.45;"></div>
         <button class="btn-primary" id="admPdfPublicar" style="display:none;margin-top:8px;" onclick="publicarPdfAdmin()">Publicar</button>
+
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--card-border);">
+          <div style="font-size:20px;color:#5a6b7d;margin-bottom:8px;line-height:1.5;">
+            <strong>Normativas de la RFEN</strong> (mínimas nacionales). No hay un PDF de mínimas:
+            van dentro de la normativa de cada campeonato. Puedes subir varias a la vez.
+          </div>
+          <input type="file" id="rfenArchivos" accept="application/pdf" multiple style="width:100%;font-size:21px;color:#3d4a58;">
+          <button class="btn-primary" style="margin-top:8px;" onclick="importarNormativasRfen()">Leer normativas</button>
+          <div id="rfenEstado" style="font-size:21px;margin-top:8px;line-height:1.45;"></div>
+          <button class="btn-primary" id="rfenPublicar" style="display:none;margin-top:8px;" onclick="publicarNormativasRfen()">Publicar mínimas nacionales</button>
+        </div>
       </details>
       <details style="margin-top:18px;">
         <summary style="cursor:pointer;font-size:18px;color:var(--agua-light);">Importar acta de liga (resultados)</summary>
@@ -6090,6 +6101,343 @@ function normalizarClub(txt){
     .toLowerCase()
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]/g, '');
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   NORMATIVAS DE LA RFEN
+   ──────────────────────────────────────────────────────────────────────────
+   Las mínimas nacionales no están en un PDF de mínimas: van dentro de la
+   normativa de cada campeonato, en una tabla con una columna por año de
+   nacimiento y otra por sexo.
+
+   Ejemplo real (Campeonato de España Infantil de Invierno):
+
+       MASCULINOS            FEMENINOS
+       2012      2013        2012      2013
+       15 años   14 años     15 años   14 años
+   LIB 50   00:26,00  00:26,95  00:28,25  00:28,75
+
+   Se lee por coordenadas (cada celda es un trozo de texto con su x), que es
+   la única forma fiable: los números vienen con espacios sueltos
+   ("00:2 3,90") y las filas se cruzan al extraer el texto en línea.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const RFEN_ESTILOS = { LIB: 'Libres', ESP: 'Espalda', BRA: 'Braza', MAR: 'Mariposa', EST: 'Estilos' };
+
+// Filas: agrupa por y y separa celdas por hueco horizontal
+function rfenFilas(items, tolY, hueco) {
+  const tolerancia = tolY || 3;
+  const separacion = hueco || 16;
+  const orden = items.slice().sort((a, b) => b.y - a.y);
+  const filas = [];
+
+  orden.forEach(it => {
+    const ult = filas[filas.length - 1];
+    if(ult && Math.abs(ult.y - it.y) <= tolerancia) ult.items.push(it);
+    else filas.push({ y: it.y, items: [it] });
+  });
+
+  return filas.map(f => {
+    const its = f.items.slice().sort((a, b) => a.x - b.x);
+    const celdas = [];
+    let actual = [its[0]];
+    for(let i = 1; i < its.length; i++){
+      const prev = its[i - 1];
+      if(its[i].x - (prev.x + (prev.w || 0)) > separacion){ celdas.push(actual); actual = []; }
+      actual.push(its[i]);
+    }
+    celdas.push(actual);
+
+    return {
+      y: f.y,
+      celdas: celdas.map(c => ({
+        x: c[0].x,
+        texto: c.map(i => i.s).join(' ').replace(/\s+/g, ' ').trim()
+      })).filter(c => c.texto)
+    };
+  });
+}
+
+// "00:2 3,90" → 23.90 s? No: "00:23,90" → 23.90
+function rfenSegundos(txt){
+  const limpio = String(txt || '').replace(/\s+/g, '').replace(',', '.');
+  const m = limpio.match(/^(\d{1,2}):(\d{2})\.(\d{1,2})$/);
+  if(m) return parseInt(m[1]) * 60 + parseInt(m[2]) + parseFloat('0.' + m[3]);
+  const s = parseFloat(limpio);
+  return isFinite(s) && s > 0 ? s : null;
+}
+
+// "201 2" → 2012
+function rfenAnio(txt){
+  const limpio = String(txt || '').replace(/\s+/g, '');
+  return /^20\d{2}$/.test(limpio) ? parseInt(limpio) : null;
+}
+
+// Texto de la tabla → filas de mínimas
+function parsearTablaRfen(filas, meta){
+  const base = meta || {};
+  const salida = [];
+
+  // 1. Cabecera: fila con MASCULINO/FEMENINO y fila de años
+  let iCabecera = -1;
+  for(let i = 0; i < filas.length; i++){
+    const textos = filas[i].celdas.map(c => c.texto.toUpperCase());
+    if(textos.some(t => /MASCULIN/.test(t)) && textos.some(t => /FEMENIN/.test(t))){ iCabecera = i; break; }
+  }
+  if(iCabecera < 0) return salida;
+
+  const cab = filas[iCabecera].celdas;
+  const xMasculino = (cab.find(c => /MASCULIN/i.test(c.texto)) || cab[0]).x;
+  const xFemenino = (cab.find(c => /FEMENIN/i.test(c.texto)) || cab[cab.length - 1]).x;
+
+  // 2. Columnas: años de nacimiento o etiqueta de categoría
+  const columnas = [];
+  for(let i = iCabecera + 1; i < Math.min(iCabecera + 4, filas.length); i++){
+    const celdas = filas[i].celdas;
+    const años = celdas.map(c => rfenAnio(c.texto));
+    if(años.filter(Boolean).length >= 2){
+      celdas.forEach((c, k) => {
+        const anio = años[k];
+        if(!anio) return;
+        columnas.push({
+          x: c.x,
+          sexo: c.x >= xFemenino - 2 ? 'F' : (c.x >= xMasculino - 2 ? 'M' : 'M'),
+          anio,
+          categoria: null,
+          anioCat: null
+        });
+      });
+      break;
+    }
+
+    // Categorías por nombre (ABSOLUTO, Sub20…)
+    const etiquetas = celdas.map(c => c.texto.toUpperCase());
+    if(etiquetas.some(t => /ABSOLUTO|SUB\s*20|JUNIOR/.test(t))){
+      celdas.forEach(c => {
+        const t = c.texto.toUpperCase();
+        if(!/ABSOLUTO|SUB\s*20|JUNIOR/.test(t)) return;
+        columnas.push({ x: c.x, sexo: c.x >= xFemenino - 2 ? 'F' : 'M', anio: null, etiqueta: t });
+      });
+      break;
+    }
+  }
+
+  if(!columnas.length) return salida;
+
+  // 3. Filas de tiempos
+  let estilo = null;
+  filas.slice(iCabecera).forEach(fila => {
+    // Se trabaja con las celdas (texto + x), no solo con el texto: la x es lo
+    // que permite saber a qué columna (año y sexo) pertenece cada tiempo.
+    let celdas = fila.celdas.slice();
+
+    // El estilo puede venir solo ("LIB") o en la primera celda de la fila
+    const primera = (celdas[0] ? celdas[0].texto : '').toUpperCase();
+    if(RFEN_ESTILOS[primera]){
+      estilo = RFEN_ESTILOS[primera];
+      celdas.shift();
+    }
+
+    if(!estilo) return;
+    const distancia = parseInt(String(celdas[0] ? celdas[0].texto : '').replace(/\D/g, ''));
+    if(!distancia || distancia < 25) return;
+
+    // Los tiempos van alineados con las columnas por x
+    const tiempos = celdas.slice(1);
+    tiempos.forEach(c => {
+      const seg = rfenSegundos(c.texto);
+      if(seg === null) return;
+
+      const col = columnas
+        .slice()
+        .sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+      if(!col) return;
+
+      salida.push({
+        ...base,
+        estilo,
+        distancia,
+        sexo: col.sexo,
+        anio: col.anio || null,
+        etiqueta: col.etiqueta || null,
+        seg
+      });
+    });
+  });
+
+  return salida;
+}
+
+// Todas las tablas de un PDF (A y B), con piscina y nivel de cada una
+async function leerNormativaRfen(arrayBuffer, inicioTemporada){
+  const pdfjs = await cargarPdfJs();
+  const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+  const filas = [];
+  const avisos = [];
+
+  for(let n = 1; n <= pdf.numPages; n++){
+    const pagina = await pdf.getPage(n);
+    const contenido = await pagina.getTextContent();
+    const items = contenido.items
+      .filter(it => it.str && it.str.trim())
+      .map(it => ({ x: it.transform[4], y: it.transform[5], s: it.str, w: it.width }));
+
+    const bloques = rfenFilas(items);
+    const iTabla = bloques.findIndex(b => b.celdas.some(c => /TABLA DE M[IÍ]NIMAS/i.test(c.texto)));
+    if(iTabla < 0) continue;
+
+    // Metadatos de la tabla
+    const contexto = bloques.slice(Math.max(0, iTabla - 6), iTabla + 8).map(b => b.celdas.map(c => c.texto).join(' ')).join(' ');
+    const nivel = /M[IÍ]NIMAS\s*[“"]?B/i.test(contexto) ? 'B' : 'A';
+    const piscina = /PISCINA\s*25/i.test(contexto) ? 25 : 50;
+    const campeonato = (contexto.match(/((?:[A-ZÁÉÍÓÚ]{2,}\s+){1,6}CAMPEONATO[^]{0,80})/i) || [])[1] || '';
+
+    const tabla = parsearTablaRfen(bloques.slice(iTabla), { nivel, piscina, campeonato: campeonato.trim() });
+    if(!tabla.length) avisos.push(`página ${n}: tabla sin filas reconocidas`);
+    filas.push(...tabla);
+  }
+
+  return { filas, avisos };
+}
+
+// ── Importación desde la app ───────────────────────────────────────────────
+// Lee una o varias normativas de la RFEN, traduce cada tiempo a la categoría
+// que le corresponde por año de nacimiento y publica en mínimas nacionales.
+
+let RFEN_PENDIENTE = null;
+
+async function importarNormativasRfen(){
+  const input = document.getElementById('rfenArchivos');
+  const estado = document.getElementById('rfenEstado');
+  if(!input || !input.files || !input.files.length){
+    if(estado) estado.textContent = 'Elige primero uno o varios PDF de normativa.';
+    return;
+  }
+
+  const inicio = inicioTemporadaDe(new Date());
+  const archivos = [...input.files];
+  let todas = [];
+  let ambiguas = 0;
+  let sinCategoria = 0;
+
+  try{
+    for(const archivo of archivos){
+      if(estado) estado.textContent = `Leyendo ${archivo.name}…`;
+      const { filas, avisos } = await leerNormativaRfen(await archivo.arrayBuffer(), inicio);
+      if(avisos.length && estado) estado.textContent = avisos.join(' · ');
+      todas = todas.concat(filas);
+    }
+
+    const filas = [];
+    todas.forEach(f => {
+      // 1. Columna con año de nacimiento → categoría calculada por la app
+      if(f.anio){
+        const cat = categoriaDe(f.anio, inicio);
+        if(!cat || cat.sinCategoria){ sinCategoria++; return; }
+        filas.push({
+          categoria: cat.categoria,
+          anio_cat: cat.anioCat,
+          sexo: f.sexo,
+          estilo: f.estilo,
+          distancia: f.distancia,
+          piscina: f.piscina,
+          nivel: f.nivel,
+          seg: f.seg,
+          anio: f.anio
+        });
+        return;
+      }
+
+      // 2. Columna "ABSOLUTO"
+      if(f.etiqueta && /ABSOLUTO/.test(f.etiqueta)){
+        filas.push({
+          categoria: 'Absoluto',
+          anio_cat: 0,
+          sexo: f.sexo,
+          estilo: f.estilo,
+          distancia: f.distancia,
+          piscina: f.piscina,
+          nivel: f.nivel,
+          seg: f.seg,
+          anio: null
+        });
+        return;
+      }
+
+      ambiguas++;   // "Sub20 y menores (no Junior)": cubre varias categorías
+    });
+
+    if(!filas.length){
+      if(estado) estado.textContent = 'No se han reconocido mínimas en esos PDF.';
+      return;
+    }
+
+    RFEN_PENDIENTE = filas;
+    const categorias = [...new Set(filas.map(f => `${f.categoria} ${f.anio_cat}`))].join(', ');
+    const niveles = [...new Set(filas.map(f => f.nivel))].join('/');
+    const piscinas = [...new Set(filas.map(f => f.piscina))].join('/');
+
+    if(estado){
+      estado.innerHTML = `✅ ${filas.length} mínimas reconocidas · ${categorias}<br>` +
+        `<span style="font-size:18px;color:#93a3b5;">Nivel ${niveles} · piscina ${piscinas}` +
+        (ambiguas ? ` · ${ambiguas} columnas «Sub20 y menores» omitidas` : '') +
+        (sinCategoria ? ` · ${sinCategoria} sin categoría` : '') + '</span>';
+    }
+    const boton = document.getElementById('rfenPublicar');
+    if(boton) boton.style.display = 'inline-block';
+
+  }catch(e){
+    if(estado) estado.textContent = 'Error al leer: ' + e.message;
+  }
+}
+
+async function publicarNormativasRfen(){
+  const estado = document.getElementById('rfenEstado');
+  const boton = document.getElementById('rfenPublicar');
+  if(!RFEN_PENDIENTE || !RFEN_PENDIENTE.length){ if(estado) estado.textContent = 'Nada que publicar.'; return; }
+
+  const temporada = ADMIN.temporada;
+  const desde = `${inicioTemporadaDe(new Date())}-01-01`;
+  const hasta = `${inicioTemporadaDe(new Date()) + 1}-09-30`;
+
+  boton.disabled = true;
+  try{
+    for(let i = 0; i < RFEN_PENDIENTE.length; i += 200){
+      const lote = RFEN_PENDIENTE.slice(i, i + 200).map(f => ({
+        temporada,
+        ambito: 'nacional',
+        territorio: 'ESP',
+        categoria: f.categoria,
+        anio_cat: f.anio_cat,
+        sexo: f.sexo,
+        estilo: f.estilo,
+        distancia: f.distancia,
+        piscina: f.piscina,
+        nivel: f.nivel || '',
+        crono: 'electronico',
+        tiempo_seg: f.seg,
+        vigencia_desde: desde,
+        vigencia_hasta: hasta,
+        estado: 'publicada',
+        fuente: 'Normativa RFEN ' + temporada
+      }));
+
+      const { error } = await sb.from('minimas_temporada').upsert(lote, {
+        onConflict: 'temporada,ambito,territorio,categoria,anio_cat,sexo,estilo,distancia,piscina,nivel,crono,vigencia_desde'
+      });
+      if(error) throw new Error('Supabase: ' + error.message);
+      if(estado) estado.textContent = `Publicando… ${Math.min(i + 200, RFEN_PENDIENTE.length)}/${RFEN_PENDIENTE.length}`;
+    }
+
+    if(estado) estado.textContent = `✅ ${RFEN_PENDIENTE.length} mínimas nacionales actualizadas.`;
+    RFEN_PENDIENTE = null;
+    boton.style.display = 'none';
+    await cargarMinimas(true);
+  }catch(e){
+    if(estado) estado.textContent = 'Error al publicar: ' + e.message;
+  }finally{
+    boton.disabled = false;
+  }
 }
 
 </script>
