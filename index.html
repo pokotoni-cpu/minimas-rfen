@@ -6103,164 +6103,162 @@ function normalizarClub(txt){
     .replace(/[^a-z0-9]/g, '');
 }
 
-/* ══════════════════════════════════════════════════════════════════════════
+﻿/* ══════════════════════════════════════════════════════════════════════════
    NORMATIVAS DE LA RFEN
    ──────────────────────────────────────────────────────────────────────────
    Las mínimas nacionales no están en un PDF de mínimas: van dentro de la
    normativa de cada campeonato, en una tabla con una columna por año de
-   nacimiento y otra por sexo.
-
-   Ejemplo real (Campeonato de España Infantil de Invierno):
+   nacimiento y dos bloques, masculino y femenino.
 
        MASCULINOS            FEMENINOS
        2012      2013        2012      2013
-       15 años   14 años     15 años   14 años
-   LIB 50   00:26,00  00:26,95  00:28,25  00:28,75
+   50  00:26,00  00:26,95  00:28,25  00:28,75
+   200 02:05,50  02:10,00  02:13,90  02:15,00
+   LIB ...
+   ESP 50  00:30,00 00:30,95 00:32,25 00:33,15
 
-   Se lee por coordenadas (cada celda es un trozo de texto con su x), que es
-   la única forma fiable: los números vienen con espacios sueltos
-   ("00:2 3,90") y las filas se cruzan al extraer el texto en línea.
+   Dos detalles que hay que respetar y que no son evidentes:
+
+   · La etiqueta FEMENINOS no está encima de su primera columna, sino
+     desplazada a la derecha. Por eso el sexo se decide partiendo las columnas
+     por la mitad (primeras N masculinas, últimas N femeninas), no comparando
+     con la etiqueta.
+
+   · La etiqueta del estilo (LIB/ESP/BRA/MAR/EST) aparece centrada en vertical
+     sobre su bloque, muchas veces en la fila de una distancia intermedia. Cada
+     fila se asigna al estilo cuya etiqueta tiene la Y más cercana.
    ══════════════════════════════════════════════════════════════════════════ */
 
 const RFEN_ESTILOS = { LIB: 'Libres', ESP: 'Espalda', BRA: 'Braza', MAR: 'Mariposa', EST: 'Estilos' };
 
-// Filas: agrupa por y y separa celdas por hueco horizontal
-function rfenFilas(items, tolY, hueco) {
+// Filas por Y, con los trozos de texto y su posición
+function rfenFilas(items, tolY){
   const tolerancia = tolY || 3;
-  const separacion = hueco || 16;
   const orden = items.slice().sort((a, b) => b.y - a.y);
   const filas = [];
-
   orden.forEach(it => {
     const ult = filas[filas.length - 1];
     if(ult && Math.abs(ult.y - it.y) <= tolerancia) ult.items.push(it);
     else filas.push({ y: it.y, items: [it] });
   });
-
-  return filas.map(f => {
-    const its = f.items.slice().sort((a, b) => a.x - b.x);
-    const celdas = [];
-    let actual = [its[0]];
-    for(let i = 1; i < its.length; i++){
-      const prev = its[i - 1];
-      if(its[i].x - (prev.x + (prev.w || 0)) > separacion){ celdas.push(actual); actual = []; }
-      actual.push(its[i]);
-    }
-    celdas.push(actual);
-
-    return {
-      y: f.y,
-      celdas: celdas.map(c => ({
-        x: c[0].x,
-        texto: c.map(i => i.s).join(' ').replace(/\s+/g, ' ').trim()
-      })).filter(c => c.texto)
-    };
-  });
+  filas.forEach(f => f.items.sort((a, b) => a.x - b.x));
+  return filas;
 }
 
-// "00:2 3,90" → 23.90 s? No: "00:23,90" → 23.90
+// Une trozos contiguos: "201" + "2" → "2012", "00:2" + "3,90" → "00:23,90"
+function rfenCeldas(fila, hueco){
+  const limite = hueco || 12;
+  const celdas = [];
+  let actual = null;
+
+  fila.items.forEach(it => {
+    if(actual && it.x - (actual.xFin) <= limite){
+      actual.texto += it.s;
+      actual.xFin = it.x + (it.w || 0);
+    }else{
+      if(actual) celdas.push(actual);
+      actual = { x: it.x, xFin: it.x + (it.w || 0), texto: it.s };
+    }
+  });
+  if(actual) celdas.push(actual);
+
+  return celdas.map(c => ({ x: c.x, texto: c.texto.replace(/\s+/g, '').trim() })).filter(c => c.texto);
+}
+
 function rfenSegundos(txt){
   const limpio = String(txt || '').replace(/\s+/g, '').replace(',', '.');
   const m = limpio.match(/^(\d{1,2}):(\d{2})\.(\d{1,2})$/);
   if(m) return parseInt(m[1]) * 60 + parseInt(m[2]) + parseFloat('0.' + m[3]);
-  const s = parseFloat(limpio);
-  return isFinite(s) && s > 0 ? s : null;
+  return null;
 }
 
-// "201 2" → 2012
 function rfenAnio(txt){
   const limpio = String(txt || '').replace(/\s+/g, '');
   return /^20\d{2}$/.test(limpio) ? parseInt(limpio) : null;
 }
 
-// Texto de la tabla → filas de mínimas
+// Tabla (ya en filas con celdas) → mínimas
 function parsearTablaRfen(filas, meta){
   const base = meta || {};
   const salida = [];
+  if(!filas || !filas.length) return salida;
 
-  // 1. Cabecera: fila con MASCULINO/FEMENINO y fila de años
-  let iCabecera = -1;
-  for(let i = 0; i < filas.length; i++){
-    const textos = filas[i].celdas.map(c => c.texto.toUpperCase());
-    if(textos.some(t => /MASCULIN/.test(t)) && textos.some(t => /FEMENIN/.test(t))){ iCabecera = i; break; }
-  }
-  if(iCabecera < 0) return salida;
+  // 1. Cabecera: fila con MASCULINO/FEMENINO
+  const iCab = filas.findIndex(f => f.celdas.some(c => /MASCULIN/i.test(c.texto)) &&
+                                     f.celdas.some(c => /FEMENIN/i.test(c.texto)));
+  if(iCab < 0) return salida;
 
-  const cab = filas[iCabecera].celdas;
-  const xMasculino = (cab.find(c => /MASCULIN/i.test(c.texto)) || cab[0]).x;
-  const xFemenino = (cab.find(c => /FEMENIN/i.test(c.texto)) || cab[cab.length - 1]).x;
-
-  // 2. Columnas: años de nacimiento o etiqueta de categoría
-  const columnas = [];
-  for(let i = iCabecera + 1; i < Math.min(iCabecera + 4, filas.length); i++){
+  // 2. Columnas: años de nacimiento o etiquetas de categoría
+  let columnas = [];
+  for(let i = iCab + 1; i < Math.min(iCab + 4, filas.length); i++){
     const celdas = filas[i].celdas;
-    const años = celdas.map(c => rfenAnio(c.texto));
-    if(años.filter(Boolean).length >= 2){
-      celdas.forEach((c, k) => {
-        const anio = años[k];
-        if(!anio) return;
-        columnas.push({
-          x: c.x,
-          sexo: c.x >= xFemenino - 2 ? 'F' : (c.x >= xMasculino - 2 ? 'M' : 'M'),
-          anio,
-          categoria: null,
-          anioCat: null
-        });
-      });
+    const años = celdas.map(c => rfenAnio(c.texto)).filter(Boolean);
+    if(años.length >= 2){
+      columnas = celdas.filter(c => rfenAnio(c.texto)).map(c => ({ x: c.x, anio: rfenAnio(c.texto), etiqueta: null }));
       break;
     }
-
-    // Categorías por nombre (ABSOLUTO, Sub20…)
-    const etiquetas = celdas.map(c => c.texto.toUpperCase());
-    if(etiquetas.some(t => /ABSOLUTO|SUB\s*20|JUNIOR/.test(t))){
-      celdas.forEach(c => {
-        const t = c.texto.toUpperCase();
-        if(!/ABSOLUTO|SUB\s*20|JUNIOR/.test(t)) return;
-        columnas.push({ x: c.x, sexo: c.x >= xFemenino - 2 ? 'F' : 'M', anio: null, etiqueta: t });
-      });
+    const etiquetas = celdas.filter(c => /ABSOLUTO|SUB\s*20|JUNIOR/i.test(c.texto));
+    if(etiquetas.length >= 2){
+      columnas = etiquetas.map(c => ({ x: c.x, anio: null, etiqueta: c.texto.toUpperCase() }));
       break;
     }
   }
 
   if(!columnas.length) return salida;
+  columnas.sort((a, b) => a.x - b.x);
 
-  // 3. Filas de tiempos
-  let estilo = null;
-  filas.slice(iCabecera).forEach(fila => {
-    // Se trabaja con las celdas (texto + x), no solo con el texto: la x es lo
-    // que permite saber a qué columna (año y sexo) pertenece cada tiempo.
-    let celdas = fila.celdas.slice();
+  // El sexo se decide por mitades: la primera mitad masculina, la segunda femenina
+  const mitad = Math.ceil(columnas.length / 2);
+  columnas.forEach((c, i) => { c.sexo = i < mitad ? 'M' : 'F'; });
 
-    // El estilo puede venir solo ("LIB") o en la primera celda de la fila
-    const primera = (celdas[0] ? celdas[0].texto : '').toUpperCase();
-    if(RFEN_ESTILOS[primera]){
-      estilo = RFEN_ESTILOS[primera];
-      celdas.shift();
-    }
+  // 3. Marcas de estilo con su Y
+  const marcas = [];
+  filas.forEach(f => {
+    f.celdas.forEach(c => {
+      const t = c.texto.toUpperCase();
+      if(RFEN_ESTILOS[t]) marcas.push({ y: f.y, estilo: RFEN_ESTILOS[t], x: c.x });
+    });
+  });
 
-    if(!estilo) return;
-    const distancia = parseInt(String(celdas[0] ? celdas[0].texto : '').replace(/\D/g, ''));
+  // 4. Filas de tiempos
+  filas.forEach(fila => {
+    const tiempos = fila.celdas
+      .map(c => ({ x: c.x, seg: rfenSegundos(c.texto) }))
+      .filter(c => c.seg !== null);
+    if(!tiempos.length) return;
+
+    // Distancia: el primer número entero de la fila que no sea un tiempo
+    const distanciaCelda = fila.celdas.find(c => /^\d{1,4}$/.test(c.texto) && c.x < tiempos[0].x - 5);
+    const distancia = distanciaCelda ? parseInt(distanciaCelda.texto) : 0;
     if(!distancia || distancia < 25) return;
 
-    // Los tiempos van alineados con las columnas por x
-    const tiempos = celdas.slice(1);
-    tiempos.forEach(c => {
-      const seg = rfenSegundos(c.texto);
-      if(seg === null) return;
+    // Estilo: la etiqueta con la Y más cercana
+    let estilo = null;
+    let mejorDist = Infinity;
+    marcas.forEach(m => {
+      const d = Math.abs(m.y - fila.y);
+      if(d < mejorDist){ mejorDist = d; estilo = m.estilo; }
+    });
+    if(!estilo) return;
 
-      const col = columnas
-        .slice()
-        .sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
-      if(!col) return;
+    tiempos.forEach(t => {
+      // La columna más cercana en X
+      let col = null, mejor = Infinity;
+      columnas.forEach(c => {
+        const d = Math.abs(c.x - t.x);
+        if(d < mejor){ mejor = d; col = c; }
+      });
+      // Si el tiempo queda muy lejos de cualquier columna, no se inventa
+      if(!col || mejor > 60) return;
 
       salida.push({
         ...base,
         estilo,
         distancia,
         sexo: col.sexo,
-        anio: col.anio || null,
-        etiqueta: col.etiqueta || null,
-        seg
+        anio: col.anio,
+        etiqueta: col.etiqueta,
+        seg: t.seg
       });
     });
   });
@@ -6268,7 +6266,7 @@ function parsearTablaRfen(filas, meta){
   return salida;
 }
 
-// Todas las tablas de un PDF (A y B), con piscina y nivel de cada una
+// Lee todas las tablas de una normativa (A y B, 25 y 50)
 async function leerNormativaRfen(arrayBuffer, inicioTemporada){
   const pdfjs = await cargarPdfJs();
   const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
@@ -6280,19 +6278,24 @@ async function leerNormativaRfen(arrayBuffer, inicioTemporada){
     const contenido = await pagina.getTextContent();
     const items = contenido.items
       .filter(it => it.str && it.str.trim())
-      .map(it => ({ x: it.transform[4], y: it.transform[5], s: it.str, w: it.width }));
+      .map(it => ({ x: it.transform[4], y: it.transform[5], s: it.str, w: it.width || 0 }));
 
-    const bloques = rfenFilas(items);
-    const iTabla = bloques.findIndex(b => b.celdas.some(c => /TABLA DE M[IÍ]NIMAS/i.test(c.texto)));
+    const bloque = rfenFilas(items);
+    const iTabla = bloque.findIndex(f => rfenCeldas(f).some(c => /TABLA\s*DE\s*M[IÍ]NIMAS/i.test(c.texto)));
     if(iTabla < 0) continue;
 
-    // Metadatos de la tabla
-    const contexto = bloques.slice(Math.max(0, iTabla - 6), iTabla + 8).map(b => b.celdas.map(c => c.texto).join(' ')).join(' ');
-    const nivel = /M[IÍ]NIMAS\s*[“"]?B/i.test(contexto) ? 'B' : 'A';
+    const filasConCeldas = bloque.map(f => ({ y: f.y, celdas: rfenCeldas(f) }));
+
+    const contexto = filasConCeldas
+      .slice(Math.max(0, iTabla - 6), iTabla + 8)
+      .map(f => f.celdas.map(c => c.texto).join(' '))
+      .join(' ');
+
+    const nivel = /M[IÍ]NIMAS\s*[“"]?\s*B/i.test(contexto) ? 'B' : 'A';
     const piscina = /PISCINA\s*25/i.test(contexto) ? 25 : 50;
     const campeonato = (contexto.match(/((?:[A-ZÁÉÍÓÚ]{2,}\s+){1,6}CAMPEONATO[^]{0,80})/i) || [])[1] || '';
 
-    const tabla = parsearTablaRfen(bloques.slice(iTabla), { nivel, piscina, campeonato: campeonato.trim() });
+    const tabla = parsearTablaRfen(filasConCeldas.slice(iTabla), { nivel, piscina, campeonato: campeonato.trim() });
     if(!tabla.length) avisos.push(`página ${n}: tabla sin filas reconocidas`);
     filas.push(...tabla);
   }
