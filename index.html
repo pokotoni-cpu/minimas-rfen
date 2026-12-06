@@ -6321,11 +6321,18 @@ async function importarNormativasRfen(){
   let sinCategoria = 0;
 
   try{
+    const resumenArchivos = [];
+
     for(const archivo of archivos){
       if(estado) estado.textContent = `Leyendo ${archivo.name}…`;
-      const { filas, avisos } = await leerNormativaRfen(await archivo.arrayBuffer(), inicio);
-      if(avisos.length && estado) estado.textContent = avisos.join(' · ');
-      todas = todas.concat(filas);
+      try{
+        const { filas, avisos } = await leerNormativaRfen(await archivo.arrayBuffer(), inicio);
+        resumenArchivos.push(`${filas.length ? '✅' : '⚠️'} ${archivo.name} — ${filas.length} mínimas` +
+          (avisos.length ? ` (${avisos.join('; ')})` : ''));
+        todas = todas.concat(filas);
+      }catch(e){
+        resumenArchivos.push(`❌ ${archivo.name} — ${e.message}`);
+      }
     }
 
     const filas = [];
@@ -6378,10 +6385,13 @@ async function importarNormativasRfen(){
     const piscinas = [...new Set(filas.map(f => f.piscina))].join('/');
 
     if(estado){
-      estado.innerHTML = `✅ ${filas.length} mínimas reconocidas · ${categorias}<br>` +
-        `<span style="font-size:18px;color:#93a3b5;">Nivel ${niveles} · piscina ${piscinas}` +
+      estado.innerHTML =
+        `<div style="margin-bottom:6px;">✅ ${filas.length} mínimas reconocidas · ${categorias}</div>` +
+        `<div style="font-size:18px;color:#93a3b5;margin-bottom:8px;">Nivel ${niveles} · piscina ${piscinas}` +
         (ambiguas ? ` · ${ambiguas} columnas «Sub20 y menores» omitidas` : '') +
-        (sinCategoria ? ` · ${sinCategoria} sin categoría` : '') + '</span>';
+        (sinCategoria ? ` · ${sinCategoria} sin categoría` : '') + '</div>' +
+        `<div style="font-size:18px;color:#5a6b7d;line-height:1.6;">` +
+        resumenArchivos.map(r => esc(r)).join('<br>') + '</div>';
     }
     const boton = document.getElementById('rfenPublicar');
     if(boton) boton.style.display = 'inline-block';
@@ -6429,7 +6439,20 @@ async function publicarNormativasRfen(){
       if(estado) estado.textContent = `Publicando… ${Math.min(i + 200, RFEN_PENDIENTE.length)}/${RFEN_PENDIENTE.length}`;
     }
 
-    if(estado) estado.textContent = `✅ ${RFEN_PENDIENTE.length} mínimas nacionales actualizadas.`;
+    const total = RFEN_PENDIENTE.length;
+
+    // Comprobación real: cuántas hay en la base de esta temporada y territorio
+    const { count, error: errCuenta } = await sb.from('minimas_temporada')
+      .select('*', { count: 'exact', head: true })
+      .eq('territorio', 'ESP')
+      .eq('temporada', temporada);
+
+    if(estado){
+      estado.textContent = errCuenta
+        ? `✅ ${total} enviadas, pero no se pudo comprobar la base: ${errCuenta.message}`
+        : `✅ ${total} mínimas enviadas · la base tiene ${count} nacionales de ${temporada}.`;
+    }
+
     RFEN_PENDIENTE = null;
     boton.style.display = 'none';
     await cargarMinimas(true);
