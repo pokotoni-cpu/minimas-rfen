@@ -6413,10 +6413,21 @@ async function publicarNormativasRfen(){
   const desde = `${inicioTemporadaDe(new Date())}-01-01`;
   const hasta = `${inicioTemporadaDe(new Date()) + 1}-09-30`;
 
+  // Varias normativas traen la misma prueba (Absoluto Open y Trials, por
+  // ejemplo): Postgres no admite la clave repetida en el mismo lote, así que
+  // se queda una sola por clave, la primera que aparezca.
+  const porClave = new Map();
+  RFEN_PENDIENTE.forEach(f => {
+    const k = [f.categoria, f.anio_cat, f.sexo, f.estilo, f.distancia, f.piscina, f.nivel].join('|');
+    if(!porClave.has(k)) porClave.set(k, f);
+  });
+  const aPublicar = [...porClave.values()];
+  const repetidas = RFEN_PENDIENTE.length - aPublicar.length;
+
   boton.disabled = true;
   try{
-    for(let i = 0; i < RFEN_PENDIENTE.length; i += 200){
-      const lote = RFEN_PENDIENTE.slice(i, i + 200).map(f => ({
+    for(let i = 0; i < aPublicar.length; i += 200){
+      const lote = aPublicar.slice(i, i + 200).map(f => ({
         temporada,
         ambito: 'nacional',
         territorio: 'ESP',
@@ -6439,10 +6450,10 @@ async function publicarNormativasRfen(){
         onConflict: 'temporada,ambito,territorio,categoria,anio_cat,sexo,estilo,distancia,piscina,nivel,crono,vigencia_desde'
       });
       if(error) throw new Error('Supabase: ' + error.message);
-      if(estado) estado.textContent = `Publicando… ${Math.min(i + 200, RFEN_PENDIENTE.length)}/${RFEN_PENDIENTE.length}`;
+      if(estado) estado.textContent = `Publicando… ${Math.min(i + 200, aPublicar.length)}/${aPublicar.length}`;
     }
 
-    const total = RFEN_PENDIENTE.length;
+    const total = aPublicar.length;
 
     // Comprobación real: cuántas hay en la base de esta temporada y territorio
     const { count, error: errCuenta } = await sb.from('minimas_temporada')
@@ -6453,7 +6464,7 @@ async function publicarNormativasRfen(){
     if(estado){
       estado.textContent = errCuenta
         ? `✅ ${total} enviadas, pero no se pudo comprobar la base: ${errCuenta.message}`
-        : `✅ ${total} mínimas enviadas · la base tiene ${count} nacionales de ${temporada}.`;
+        : `✅ ${total} mínimas enviadas` + (repetidas ? ` (${repetidas} repetidas entre normativas)` : '') + ` · la base tiene ${count} nacionales de ${temporada}.`;
     }
 
     RFEN_PENDIENTE = null;
