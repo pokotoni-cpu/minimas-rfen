@@ -4738,9 +4738,10 @@ function campeonatoParaNadador(g, u){
     if(mio && !grupos.includes(String(mio).toUpperCase())) return false;
   }
 
-  // Provincia: la liga va por provincias y un club de Valencia no nada en la
-  // sede de Castellón ni en la de Alicante.
-  const miProvincia = provinciaDeTexto(u.club);
+  // Provincia: SOLO en ligas, que es donde la federación reparte por
+  // provincias. Un trofeo o un autonómico puede ser en cualquier punto de la
+  // Comunidad y hay que enseñarlo igual.
+  const miProvincia = esLiga ? provinciaDeTexto(u.club) : null;
   if(miProvincia){
     const suya = provinciaDeTexto([g.nombre, (g.sedes || []).map(s => s.sede).join(' ')].join(' '));
     if(suya && suya !== miProvincia) return false;
@@ -6677,7 +6678,11 @@ async function renderCompeticionesPorTipo(){
   if(!todos.length){ cont.innerHTML = ''; return; }
 
   const hoy = new Date();
-  const grupos = agruparCampeonatos(todos);
+
+  // Solo las competiciones que le tocan al club: mismo filtro que usa la
+  // tarjeta (categoría, grupo y provincia). Sin esto aparecían las 47 ligas
+  // de las tres provincias.
+  const grupos = agruparCampeonatos(todos).filter(g => campeonatoParaNadador(g, usuario));
 
   const cuenta = {};
   grupos.forEach(g => {
