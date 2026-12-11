@@ -1590,7 +1590,7 @@ async function iniciarApp(){
   document.getElementById('bottomNav').style.display='flex';
   await cargarMinimas();
   const esE=usuario.rol==='entrenador';
-  document.getElementById('headerNombre').textContent=usuario.nombre.split(' ')[0];
+  document.getElementById('headerNombre').textContent=usuario.nombre.split(' ')[0]; var _nn=document.getElementById('navNombre'); if(_nn) _nn.textContent=usuario.nombre.split(' ')[0];
   document.getElementById('perfilNombre').textContent=usuario.nombre;
   document.getElementById('perfilClub').textContent='🏠 '+usuario.club;
   document.getElementById('perfilEmail').textContent=usuario.email;
@@ -1599,7 +1599,7 @@ async function iniciarApp(){
   const accesoAdmin=document.getElementById('adminAcceso');
   if(accesoAdmin) accesoAdmin.style.display=(usuario.rol==='admin'||usuario.rol==='admin_federacion')?'block':'none';
   document.getElementById('btnRegistrar').style.display='';
-  document.getElementById('navMarcasLabel').textContent='Mis marcas';
+  document.getElementById('navMarcasLabel').textContent='Competiciones';
   document.getElementById('titleMarcas').textContent='Mis Marcas';
   document.getElementById('perfilAvatar').textContent='🏊';
   if(esE){
@@ -1607,7 +1607,7 @@ async function iniciarApp(){
     document.getElementById('rolBadge').style.display='inline';
     // Nav: ocultar Registrar, cambiar label
     document.getElementById('btnRegistrar').style.display='none';
-    document.getElementById('navMarcasLabel').textContent='Mi equipo';
+    document.getElementById('navMarcasLabel').textContent='Equipo';
     document.getElementById('titleMarcas').textContent='Marcas del equipo';
     // Mínimas: mostrar selector
     document.getElementById('minimasSelectorEntrenador').style.display='block';
