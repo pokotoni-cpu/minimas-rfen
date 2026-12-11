@@ -5325,19 +5325,25 @@ async function irAlLiveDe(nombre, iso, sede){
   const competicion = buscarCompeticionLive(nombre, iso, null, sede || null);
   showScreen('Live');
 
+  const dias = (typeof diasHasta === 'function') ? diasHasta(iso, new Date()) : null;
+
   if(!competicion){
-    // Se distingue "no la han publicado" de "está pero no la reconozco"
+    if(sede){
+      showToast(
+        'La sede ' + sede + ' todavía no está publicada en el live' +
+        (dias !== null && dias > 0 ? ' (faltan ' + dias + ' días)' : '') +
+        '. Suele aparecer unos días antes.', true
+      );
+      return;
+    }
+
     const delDia = (typeof LIVE_COMPETICIONES !== 'undefined' ? LIVE_COMPETICIONES : [])
       .filter(c => fechaEnLive(c, iso));
 
     if(delDia.length){
       showToast('Ese día el live tiene: ' + delDia.map(c => c.name).join(' · ').slice(0, 90), true);
-      return;
-    }
-
-    const dias = (typeof diasHasta === 'function') ? diasHasta(iso, new Date()) : null;
-    if(dias !== null && dias > 0){
-      showToast(`El live todavía no la ha publicado: faltan ${dias} día${dias === 1 ? '' : 's'}. Suele aparecer unos días antes.`, true);
+    }else if(dias !== null && dias > 0){
+      showToast('El live todavía no la ha publicado: faltan ' + dias + ' día' + (dias === 1 ? '' : 's') + '. Suele aparecer unos días antes.', true);
     }else if(dias !== null && dias === 0){
       showToast('Es hoy, pero el live aún no la ha publicado. Vuelve a intentarlo más tarde.', true);
     }else{
