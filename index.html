@@ -4624,7 +4624,7 @@ async function renderPerfilSede(){
       <div style="font-size:17px;font-weight:600;color:var(--agua-light);margin-bottom:6px;">Mi grupo de liga</div>
       <div style="font-size:16px;color:#5a6b7d;line-height:1.45;">
         ${grupo
-          ? `Tu club (<strong>${esc(usuario.club)}</strong>) compite en el <strong>grupo ${esc(grupo)}</strong>. En cada jornada verás marcada la sede que te toca.`
+          ? `Tu club (<strong>${esc(usuario.club)}</strong>) compite en el <strong>grupo ${esc(grupo)}</strong> en las jornadas de liga. Cuando el calendario no indique qué sede va cada grupo, podrás marcarla tú desde la tarjeta de la jornada.`
           : `Tu club todavía no tiene grupo asignado. Lo pone tu entrenador desde su perfil.`}
       </div>
     </div>`;
@@ -4722,8 +4722,12 @@ function campeonatoParaNadador(g, u){
     if(!entra) return false;
   }
 
-  // Grupos: si la competición reparte grupos por sede, tiene que estar el mío
-  const grupos = (g.sedes || []).map(s => s.grupos).filter(Boolean).join('+').toUpperCase().split('+').map(x => x.trim()).filter(Boolean);
+  // Grupos: solo en las jornadas de liga, que es donde la federación reparte
+  // los clubes por grupos. Un trofeo o una fase territorial no van por grupos.
+  const esLiga = /\bLIGA\b/i.test(String(g.nombre || ''));
+  const grupos = esLiga
+    ? (g.sedes || []).map(s => s.grupos).filter(Boolean).join('+').toUpperCase().split('+').map(x => x.trim()).filter(Boolean)
+    : [];
   if(grupos.length){
     const mio = (typeof grupoDeClub === 'function') ? grupoDeClub(u.club) : null;
     if(mio && !grupos.includes(String(mio).toUpperCase())) return false;
