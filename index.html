@@ -4823,6 +4823,22 @@ function proximosCampeonatos(filas, hoy, u){
   });
 }
 
+// El calendario de la FNCV no dice qué grupos nadan en cada sede, así que el
+// entrenador puede fijar la suya tocándola en la tarjeta. Se recuerda por
+// jornada en este dispositivo.
+function claveSede(c){
+  return 'sede:' + String(c.nombre || '') + '|' + String(c.fecha_inicio || '').slice(0, 10);
+}
+
+function sedeRecordada(c){
+  try { return localStorage.getItem(claveSede(c)) || ''; } catch(e){ return ''; }
+}
+
+function recordarSede(c, sede){
+  try { localStorage.setItem(claveSede(c), sede); } catch(e){}
+  renderProxCampeonato();
+}
+
 async function renderProxCampeonato(){
   const conts = ['proxCampeonato', 'proxCampeonatoMarcas']
     .map(id => document.getElementById(id))
@@ -4848,7 +4864,12 @@ async function renderProxCampeonato(){
     // Si no lo dice, elegir una es adivinar: se enseñan todas.
     const sedes = c.sedes || [];
     const conGrupos = sedes.some(s => s.grupos);
-    const mia = conGrupos ? (sedes.find(s => sedeSugerida(s, usuario?.club)) || sedes[0]) : (sedes.length === 1 ? sedes[0] : null);
+    const recordada = sedeRecordada(c);
+    let mia = null;
+
+    if(conGrupos) mia = sedes.find(s => sedeSugerida(s, usuario?.club)) || sedes[0];
+    else if(sedes.length === 1) mia = sedes[0];
+    else if(recordada) mia = sedes.find(s => s.sede === recordada) || null;
     const sedeTxt = mia ? mia.sede : sedes.map(s => s.sede).join(' · ');
     const piscinaTxt = mia && mia.piscina ? ` · ${mia.piscina} m` : '';
     const mapa = mia ? urlMapa(mia.sede, mia.instalacion) : null;
@@ -4863,7 +4884,9 @@ async function renderProxCampeonato(){
           ${cats ? `<div style="font-size:17px;color:#93a3b5;margin-top:1px;">${esc(cats)}</div>` : ''}
           <div style="font-size:19px;color:var(--agua-light);font-weight:600;margin-top:4px;">📍 ${esc(sedeTxt)}${piscinaTxt}</div>
           ${mapa ? `<a href="${mapa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:inline-block;margin-top:3px;font-size:17px;color:#3d4a58;text-decoration:underline;">🗺️ Cómo llegar</a>` : ''}
-          ${(!mia && sedes.length > 1) ? `<div style="font-size:16px;color:#93a3b5;margin-top:3px;">varias sedes: comprueba en la normativa a cuál va tu club</div>` : ''}
+          ${(!mia && sedes.length > 1) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;" onclick="event.stopPropagation()">` +
+            sedes.map(s => `<span class="filter-chip" onclick="event.stopPropagation();recordarSede({nombre:'${escJs(c.nombre)}',fecha_inicio:'${String(c.fecha_inicio).slice(0,10)}'},'${escJs(s.sede)}')">${esc(s.sede)}</span>`).join('') +
+            `</div><div style="font-size:16px;color:#93a3b5;margin-top:2px;">toca la sede de tu club y la recordaré</div>` : ''}
           ${p ? `<div style="font-size:17px;color:${p.color};font-weight:600;margin-top:5px;">${p.texto}</div>` : ''}
         </div>
         <div style="font-size:22px;color:rgba(90,107,125,.5);">›</div>
