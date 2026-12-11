@@ -1608,7 +1608,7 @@ async function iniciarApp(){
   if(accesoAdmin) accesoAdmin.style.display=(usuario.rol==='admin'||usuario.rol==='admin_federacion')?'block':'none';
   document.getElementById('btnRegistrar').style.display='';
   document.getElementById('navMarcasLabel').textContent='Competiciones';
-  document.getElementById('titleMarcas').textContent='Mis Marcas';
+  document.getElementById('titleMarcas').textContent='Competiciones';
   document.getElementById('perfilAvatar').textContent='🏊';
   if(esE){
     // Header
@@ -1616,7 +1616,7 @@ async function iniciarApp(){
     // Nav: ocultar Registrar, cambiar label
     document.getElementById('btnRegistrar').style.display='none';
     document.getElementById('navMarcasLabel').textContent='Equipo';
-    document.getElementById('titleMarcas').textContent='Marcas del equipo';
+    document.getElementById('titleMarcas').textContent='Equipo';
     // Mínimas: mostrar selector
     document.getElementById('minimasSelectorEntrenador').style.display='block';
     document.getElementById('minimasCategoria').textContent='Selecciona categoría arriba';
@@ -6712,7 +6712,8 @@ async function renderCompeticionesPorTipo(){
     const p = estadoCompeticion(g, hoy);
     const sedes = (g.sedes || []).map(s => s.sede).filter(Boolean);
     const mia = (g.sedes || []).filter(s => s.grupos).find(s => sedeSugerida(s, usuario?.club));
-    const sedeTxt = mia ? mia.sede : sedes.slice(0, 3).join(' · ');
+    const limpiar = (x) => String(x || '').replace(/[\s·]+$/, '');
+    const sedeTxt = mia ? limpiar(mia.sede) : sedes.slice(0, 3).map(limpiar).filter(Boolean).join(' · ');
 
     return `<div class="card" style="margin-bottom:8px;padding:10px 13px;cursor:pointer;" onclick="abrirCampeonato?abrirCampeonato('${escJs(g.nombre)}'):showScreen('Campeonatos')">
       <div style="font-size:16px;color:#93a3b5;text-transform:uppercase;letter-spacing:.5px;">${esc(fechaLarga(g.fecha_inicio))}</div>
