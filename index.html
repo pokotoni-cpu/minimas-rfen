@@ -4685,6 +4685,10 @@ function campeonatoParaNadador(g, u){
   if(!g) return false;
   if(!u) return true;
 
+  // Un entrenador tiene nadadores en varias categorías: ve todas las
+  // competiciones, no solo las de su propio año de nacimiento.
+  if(u.rol === 'entrenador') return true;
+
   // Categoría: "Infantil,Junior,Absoluto". Un Sub20 compite como absoluto.
   if(g.categorias){
     const lista = String(g.categorias).split(',').map(x => sinAcentos(x)).filter(Boolean);
@@ -4757,6 +4761,36 @@ function urlMapa(sede, instalacion){
   return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 }
 
+// Todas las competiciones que le tocan al nadador, no solo una.
+// Puede haber dos el mismo fin de semana (sedes distintas, categorías
+// distintas) y necesita verlas las dos.
+function proximosCampeonatos(filas, hoy, u){
+  const hoyD = hoy || new Date();
+  const quien = (u !== undefined) ? u : (typeof usuario !== 'undefined' ? usuario : null);
+  const lista = (filas || []).filter(c => c && c.fecha_inicio && campeonatoParaNadador(c, quien));
+
+  const vivas = lista.filter(c => diasHasta(finCampeonato(c), hoyD) >= 0);
+  if(!vivas.length) return [];
+
+  // Si hay alguna en curso, se muestran todas las que están en curso; si no,
+  // todas las que empiezan el día más próximo.
+  const enCurso = vivas.filter(c => diasHasta(c.fecha_inicio, hoyD) <= 0);
+  const base = enCurso.length ? enCurso : vivas;
+  const fechaMin = base.map(c => String(c.fecha_inicio)).sort()[0];
+  const delDia = base.filter(c => String(c.fecha_inicio) === fechaMin);
+
+  const mio = (quien && typeof grupoDeClub === 'function') ? grupoDeClub(quien.club) : null;
+  const esMiGrupo = (c) => mio && (c.sedes || []).some(s =>
+    String(s.grupos || '').toUpperCase().split('+').map(x => x.trim()).includes(String(mio).toUpperCase()));
+
+  return delDia.sort((a, b) => {
+    const ga = esMiGrupo(a) ? 0 : 1;
+    const gb = esMiGrupo(b) ? 0 : 1;
+    if(ga !== gb) return ga - gb;
+    return String(a.nombre).localeCompare(String(b.nombre), 'es');
+  });
+}
+
 async function renderProxCampeonato(){
   const conts = ['proxCampeonato', 'proxCampeonatoMarcas']
     .map(id => document.getElementById(id))
@@ -4771,31 +4805,41 @@ async function renderProxCampeonato(){
   const vaciar = () => conts.forEach(c => { c.innerHTML = ''; });
   if(CAMPEONATOS.error || !CAMPEONATOS.filas.length){ vaciar(); return; }
 
-  const c = proximoCampeonato(agruparCampeonatos(CAMPEONATOS.filas), undefined, usuario);
-  if(!c){ vaciar(); return; }
+  const lista = proximosCampeonatos(agruparCampeonatos(CAMPEONATOS.filas), undefined, usuario);
+  if(!lista.length){ vaciar(); return; }
 
-  const p = estadoCompeticion(c);
-  const mia = c.sedes.find(s => sedeSugerida(s, usuario?.club));
-  const sedeTxt = mia ? mia.sede : (c.sedes.length === 1 ? c.sedes[0].sede : 'varias sedes');
-  const piscinaTxt = mia && mia.piscina ? ` · piscina de ${mia.piscina} m` : '';
   const grupo = (typeof grupoDeClub === 'function') ? grupoDeClub(usuario?.club) : null;
 
-  const html = `<div class="card" style="cursor:pointer;margin-bottom:10px;border-color:var(--agua-light);" onclick="irAlLiveDe('${escJs(c.nombre)}','${String(c.fecha_inicio).slice(0,10)}')">
-    <div style="display:flex;align-items:center;gap:10px;">
-      <div style="font-size:24px;">📅</div>
-      <div style="flex:1;min-width:0;">
-        <div style="font-size:16px;color:rgba(90,107,125,.9);text-transform:uppercase;letter-spacing:.5px;font-weight:600;">
-          ${esc(fechaLarga(c.fecha_inicio))}</div>
-        <div style="font-weight:600;font-size:20px;margin-top:1px;">${esc(c.nombre)}</div>
-        <div style="font-size:19px;color:var(--agua-light);font-weight:600;margin-top:4px;">
-          📍 ${esc(sedeTxt)}${piscinaTxt}</div>
-        ${(mia && urlMapa(mia.sede, mia.instalacion)) ? `<a href="${urlMapa(mia.sede, mia.instalacion)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:inline-block;margin-top:4px;font-size:17px;color:#3d4a58;text-decoration:underline;">🗺️ Cómo llegar</a>` : ''}
-        ${grupo ? `<div style="font-size:16px;color:#93a3b5;margin-top:1px;">grupo ${esc(grupo)}</div>` : ''}
-        ${p ? `<div style="font-size:17px;color:${p.color};font-weight:600;margin-top:6px;">${p.texto}</div>` : ''}
+  const tarjeta = (c) => {
+    const p = estadoCompeticion(c);
+    const mia = (c.sedes || []).find(s => sedeSugerida(s, usuario?.club)) || (c.sedes || [])[0];
+    const sedeTxt = mia ? mia.sede : (c.sedes.length === 1 ? c.sedes[0].sede : 'varias sedes');
+    const piscinaTxt = mia && mia.piscina ? ` · ${mia.piscina} m` : '';
+    const mapa = mia ? urlMapa(mia.sede, mia.instalacion) : null;
+    const cats = c.categorias ? String(c.categorias).split(',').map(x => x.trim()).filter(Boolean).join(' · ') : '';
+
+    return `<div class="card" style="cursor:pointer;margin-bottom:8px;border-color:var(--agua-light);padding:11px 13px;" onclick="irAlLiveDe('${escJs(c.nombre)}','${String(c.fecha_inicio).slice(0,10)}')">
+      <div style="display:flex;align-items:flex-start;gap:10px;">
+        <div style="font-size:20px;line-height:1.2;">📅</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:16px;color:rgba(90,107,125,.9);text-transform:uppercase;letter-spacing:.5px;font-weight:600;">${esc(fechaLarga(c.fecha_inicio))}</div>
+          <div style="font-weight:600;font-size:20px;margin-top:1px;">${esc(c.nombre)}</div>
+          ${cats ? `<div style="font-size:17px;color:#93a3b5;margin-top:1px;">${esc(cats)}</div>` : ''}
+          <div style="font-size:19px;color:var(--agua-light);font-weight:600;margin-top:4px;">📍 ${esc(sedeTxt)}${piscinaTxt}</div>
+          ${mapa ? `<a href="${mapa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:inline-block;margin-top:3px;font-size:17px;color:#3d4a58;text-decoration:underline;">🗺️ Cómo llegar</a>` : ''}
+          ${p ? `<div style="font-size:17px;color:${p.color};font-weight:600;margin-top:5px;">${p.texto}</div>` : ''}
+        </div>
+        <div style="font-size:22px;color:rgba(90,107,125,.5);">›</div>
       </div>
-      <div style="font-size:20px;color:rgba(90,107,125,.5);">›</div>
-    </div>
-  </div>`;
+    </div>`;
+  };
+
+  const aviso = lista.length > 1
+    ? `<div style="font-size:17px;color:#5a6b7d;margin:0 0 6px 2px;">Tienes ${lista.length} competiciones ese día</div>`
+    : '';
+
+  const html = aviso + lista.map(tarjeta).join('') +
+    (grupo && lista.length > 1 ? `<div style="font-size:16px;color:#93a3b5;margin:-2px 0 0 2px;">tu club está en el grupo ${esc(grupo)}</div>` : '');
 
   conts.forEach(c2 => { c2.innerHTML = html; });
 }
