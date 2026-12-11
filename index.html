@@ -6887,9 +6887,14 @@ async function descargarCalendarioRfen(onProgreso){
     if(onProgreso) onProgreso(i, meses.length, `${mes}/${anio}`);
     try{
       const url = `https://rfen.es/especialidades/natacion/calendario/?_year=${anio}&_month=${mes}&_view=calendar`;
-      const r = await fetch(LECTOR_URL + url);
+      // Por el proxy se recibe el HTML tal cual: el conversor de markdown
+      // elimina los onclick donde va la fecha de cada día.
+      const r = await fetch('/api/actas?url=' + encodeURIComponent(url));
       if(!r.ok) throw new Error('HTTP ' + r.status);
-      dias.push(...parsearMesCalendarioRfen(await r.text(), anio, mes));
+      const html = await r.text();
+      const delMes = parsearMesCalendarioRfen(html, anio, mes);
+      if(!delMes.length) errores.push(`${mes}/${anio}: sin datos (¿la página cambió?)`);
+      dias.push(...delMes);
     }catch(e){
       errores.push(`${mes}/${anio}: ${e.message}`);
     }
