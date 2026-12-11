@@ -6752,12 +6752,15 @@ async function renderCompeticionesPorTipo(){
       const mio = (typeof grupoDeClub === 'function') ? grupoDeClub(usuario?.club) : null;
 
       const sedes = (g.sedes || []).map(s => {
-        const mapa = urlMapa(s.sede, s.instalacion);
+        // Solo hay enlace a Maps si se conoce la INSTALACIÓN. En los
+        // campeonatos de España la RFEN da la ciudad, no la piscina: mandar a
+        // "Sabadell" a secas es peor que no dar enlace.
+        const mapa = s.instalacion ? urlMapa(s.sede, s.instalacion) : null;
         const limpia = String(s.sede || '').replace(/[\s·]+$/, '');
         const esMia = s.grupos && mio && String(s.grupos).toUpperCase().includes(String(mio).toUpperCase());
         return `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9;">
           <div style="flex:1;min-width:0;">
-            <div style="font-size:19px;font-weight:${esMia ? 700 : 500};color:${esMia ? 'var(--agua-light)' : 'inherit'};">${esc(limpia || 'Sede por confirmar')}</div>
+            <div style="font-size:19px;font-weight:${esMia ? 700 : 500};color:${esMia ? 'var(--agua-light)' : 'inherit'};">${esc(limpia || 'Sede por confirmar')}${!s.instalacion && limpia ? ' <span style="font-size:16px;color:#93a3b5;font-weight:400;">(ciudad)</span>' : ''}</div>
             ${s.instalacion ? `<div style="font-size:17px;color:#93a3b5;">${esc(s.instalacion)}</div>` : ''}
             ${s.grupos ? `<div style="font-size:16px;color:#93a3b5;">grupos ${esc(s.grupos)}</div>` : ''}
           </div>
