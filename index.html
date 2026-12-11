@@ -6774,7 +6774,12 @@ async function renderCompeticionesPorTipo(){
           <div style="font-weight:700;font-size:22px;margin-top:2px;">${esc(g.nombre)}</div>
           ${cats ? `<div style="font-size:18px;color:#5a6b7d;margin-top:2px;">${esc(cats)}</div>` : ''}
           ${e ? `<div style="font-size:18px;color:${e.color};font-weight:600;margin-top:6px;">${e.texto}</div>` : ''}
-          <div style="margin-top:10px;">${sedes || '<div style="font-size:18px;color:#93a3b5;">Sin sedes publicadas</div>'}</div>
+          <div style="margin-top:10px;">${sedes || '<div style="font-size:18px;color:#93a3b5;">La sede no viene en el calendario</div>'}</div>
+          ${g.ambito === 'nacional' ? (() => {
+            const f = String(g.fecha_inicio).split('-');
+            const url = 'https://rfen.es/especialidades/natacion/calendario/?_view=calendar&_year=' + f[0] + '&_month=' + parseInt(f[1]) + '&_day=' + parseInt(f[2]);
+            return `<a href="${url}" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;font-size:18px;color:var(--agua-light);text-decoration:underline;">📄 Ver sede y horarios en la RFEN</a>`;
+          })() : ''}
           ${g.enlace ? `<a href="${esc(g.enlace)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;font-size:18px;color:var(--agua-light);text-decoration:underline;">📄 Normativa y documentos</a>` : ''}
         </div>`;
       return;
@@ -6817,97 +6822,116 @@ function moverImportacionAPerfil(){
 /* ══════════════════════════════════════════════════════════════════════════
    CALENDARIO NACIONAL (RFEN)
    ──────────────────────────────────────────────────────────────────────────
-   La RFEN publica su calendario como una rejilla mensual: cada día trae sus
-   competiciones como elementos de una lista.
+   La rejilla mensual solo trae el nombre. El listado por rango de fechas
+   (el que sale al pulsar un día) trae además la sede y el enlace a la ficha:
 
-       <div class="consultsCalendar_dayData" onclick='...selectDay("2026","12","18");'>
-         <div class="consultsCalendar_dayData_number">18</div>
-         <div class="consultsCalendar_dayData_list">
-           <div class="consultsCalendar_dayData_listElement">XXXVI COPA DE ESPAÑA ...</div>
+     <a href="https://rfen.es/.../web-natacion-...">
+       <div class="resultBox">
+         <div class="resultTitle">XXXVI COPA DE ESPAÑA ...</div>
+         <div class="resultDateTime">
+           <div class="resultDate">18/12/26</div>
+           <div class="resultTime">SABADELL</div>
 
-   De ahí salen el nombre y la fecha. Una competición que dura varios días
-   aparece en cada uno, así que las fechas consecutivas con el mismo nombre se
-   unen en una sola con inicio y fin.
+   Así que se pide un rango por mes y se leen todos los bloques.
    ══════════════════════════════════════════════════════════════════════════ */
 
-function parsearMesCalendarioRfen(html, anio, mes){
-  const texto = String(html || '');
+function fechaRfen(txt){
+  const m = String(txt || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if(!m) return null;
+  const anio = m[3].length === 2 ? 2000 + parseInt(m[3]) : parseInt(m[3]);
+  return `${anio}-${String(m[2]).padStart(2, '0')}-${String(m[1]).padStart(2, '0')}`;
+}
+
+// HTML del listado → competiciones
+function parsearListaRfen(html){
   const salida = [];
-
-  // Cada día empieza con su onclick; se recorta hasta el siguiente
-  const marcador = /onclick='tplConsultsCalendar_selectDay\("(\d{4})",\s*"(\d{1,2})",\s*"(\d{1,2})"\);'/g;
-  const trozos = [];
+  const re = /<a href="([^"]+)"[^>]*>\s*<div class="resultBox">([\s\S]*?)<\/a>/g;
   let m;
-  while((m = marcador.exec(texto)) !== null){
-    trozos.push({ fecha: `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`, desde: m.index });
+
+  while((m = re.exec(String(html || ''))) !== null){
+    const enlace = m[1];
+    const bloque = m[2];
+
+    const nombre = (bloque.match(/class="resultTitle"[^>]*>([^<]+)</) || [])[1];
+    const fecha = (bloque.match(/class="resultDate"[^>]*>([^<]+)</) || [])[1];
+    const sede = (bloque.match(/class="resultTime"[^>]*>([^<]+)</) || [])[1];
+
+    const iso = fechaRfen(fecha);
+    if(!nombre || !iso) continue;
+
+    salida.push({
+      nombre: nombre.replace(/\s+/g, ' ').trim(),
+      fecha: iso,
+      sede: sede ? sede.replace(/\s+/g, ' ').trim() : '',
+      enlace: /rfen\.es/.test(enlace) ? enlace : null
+    });
   }
-
-  trozos.forEach((t, i) => {
-    const hasta = i + 1 < trozos.length ? trozos[i + 1].desde : texto.length;
-    const bloque = texto.slice(t.desde, hasta);
-
-    const nombres = [...bloque.matchAll(/consultsCalendar_dayData_listElement[^>]*>([^<]+)</g)]
-      .map(x => x[1].replace(/\s+/g, ' ').trim())
-      .filter(Boolean);
-
-    nombres.forEach(nombre => salida.push({ nombre, fecha: t.fecha }));
-  });
 
   return salida;
 }
 
-// Une los días consecutivos de la misma competición
-function agruparDiasCalendarioRfen(dias){
+// Une por nombre: una competición de varios días aparece una vez por día
+function agruparCompeticionesRfen(lista){
   const mapa = new Map();
 
-  (dias || []).forEach(d => {
-    const clave = String(d.nombre).toUpperCase();
+  (lista || []).forEach(c => {
+    const clave = String(c.nombre).toUpperCase();
     const previo = mapa.get(clave);
     if(!previo){
-      mapa.set(clave, { nombre: d.nombre, fecha_inicio: d.fecha, fecha_fin: d.fecha });
+      mapa.set(clave, { nombre: c.nombre, fecha_inicio: c.fecha, fecha_fin: c.fecha, sede: c.sede, enlace: c.enlace });
       return;
     }
-    if(d.fecha < previo.fecha_inicio) previo.fecha_inicio = d.fecha;
-    if(d.fecha > previo.fecha_fin) previo.fecha_fin = d.fecha;
+    if(c.fecha < previo.fecha_inicio) previo.fecha_inicio = c.fecha;
+    if(c.fecha > previo.fecha_fin) previo.fecha_fin = c.fecha;
+    if(!previo.sede && c.sede) previo.sede = c.sede;
+    if(!previo.enlace && c.enlace) previo.enlace = c.enlace;
   });
 
   return [...mapa.values()].sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
 }
 
-// Descarga una temporada completa: de octubre a septiembre
-async function descargarCalendarioRfen(onProgreso){
+// La temporada va de octubre a septiembre
+function mesesTemporadaRfen(){
   const hoy = new Date();
   const inicio = hoy.getMonth() + 1 >= 10 ? hoy.getFullYear() : hoy.getFullYear() - 1;
-
   const meses = [];
+
   for(let i = 0; i < 12; i++){
-    const mes = ((9 + i) % 12) + 1;          // 10, 11, 12, 1, 2...
+    const mes = ((9 + i) % 12) + 1;
     const anio = (9 + i) >= 12 ? inicio + 1 : inicio;
-    meses.push({ anio, mes });
+    const ultimo = new Date(anio, mes, 0).getDate();
+    const dd = (d) => String(d).padStart(2, '0');
+    meses.push({
+      etiqueta: `${dd(mes)}/${anio}`,
+      desde: `01-${dd(mes)}-${anio}`,
+      hasta: `${dd(ultimo)}-${dd(mes)}-${anio}`
+    });
   }
 
-  const dias = [];
+  return { meses, temporada: `${inicio}/${inicio + 1}` };
+}
+
+async function descargarCalendarioRfen(onProgreso){
+  const { meses, temporada } = mesesTemporadaRfen();
+  const todas = [];
   const errores = [];
 
   for(let i = 0; i < meses.length; i++){
-    const { anio, mes } = meses[i];
-    if(onProgreso) onProgreso(i, meses.length, `${mes}/${anio}`);
+    const m = meses[i];
+    if(onProgreso) onProgreso(i, meses.length, m.etiqueta);
     try{
-      const url = `https://rfen.es/especialidades/natacion/calendario/?_year=${anio}&_month=${mes}&_view=calendar`;
-      // Por el proxy se recibe el HTML tal cual: el conversor de markdown
-      // elimina los onclick donde va la fecha de cada día.
+      const url = `https://rfen.es/especialidades/natacion/calendario/?_from_date=${m.desde}&_to_date=${m.hasta}`;
       const r = await fetch('/api/actas?url=' + encodeURIComponent(url));
       if(!r.ok) throw new Error('HTTP ' + r.status);
-      const html = await r.text();
-      const delMes = parsearMesCalendarioRfen(html, anio, mes);
-      if(!delMes.length) errores.push(`${mes}/${anio}: sin datos (¿la página cambió?)`);
-      dias.push(...delMes);
+      const delMes = parsearListaRfen(await r.text());
+      if(!delMes.length) errores.push(`${m.etiqueta}: sin datos`);
+      todas.push(...delMes);
     }catch(e){
-      errores.push(`${mes}/${anio}: ${e.message}`);
+      errores.push(`${m.etiqueta}: ${e.message}`);
     }
   }
 
-  return { competiciones: agruparDiasCalendarioRfen(dias), errores, temporada: `${inicio}/${inicio + 1}` };
+  return { competiciones: agruparCompeticionesRfen(todas), errores, temporada };
 }
 
 // ── Importación desde Administración ──────────────────────────────────────
@@ -6923,23 +6947,20 @@ async function importarCalendarioRfen(){
     });
 
     if(!competiciones.length){
-      if(estado) estado.textContent = 'No se ha reconocido ninguna competición.' + (errores.length ? ' ' + errores.join(' · ') : '');
+      if(estado) estado.textContent = 'No se ha reconocido ninguna competición.' + (errores.length ? ' ' + errores.slice(0, 3).join(' · ') : '');
       return;
     }
 
     const hoyISO = new Date().toISOString().slice(0, 10);
     const futuras = competiciones.filter(c => c.fecha_fin >= hoyISO);
-
     if(!futuras.length){
       if(estado) estado.textContent = 'El calendario solo tiene competiciones pasadas.';
       return;
     }
 
-    const resumen = futuras.slice(0, 8).map(c => `· ${c.fecha_inicio} — ${c.nombre}`).join('\n');
+    const resumen = futuras.slice(0, 8).map(c => `· ${c.fecha_inicio} — ${c.nombre}${c.sede ? ' (' + c.sede + ')' : ''}`).join('\n');
     if(!confirm(`He encontrado ${futuras.length} competiciones nacionales:\n\n${resumen}${futuras.length > 8 ? '\n…' : ''}\n\n¿Sustituir las nacionales de la temporada ${temporada}?`)) return;
 
-    // Las nacionales las manda la RFEN: se borran las de esta temporada y se
-    // ponen las nuevas, para no acumular duplicados.
     const { error: errBorrar } = await sb.from('campeonatos')
       .delete().eq('territorio', 'ESP').eq('temporada', temporada);
     if(errBorrar) throw new Error('al borrar: ' + errBorrar.message);
@@ -6949,10 +6970,10 @@ async function importarCalendarioRfen(){
       temporada,
       ambito: 'nacional',
       territorio: 'ESP',
-      sede: null,
+      sede: c.sede ? c.sede.slice(0, 80) : null,
       fecha_inicio: c.fecha_inicio,
       fecha_fin: c.fecha_fin,
-      enlace: null
+      enlace: c.enlace ? c.enlace.slice(0, 300) : null
     }));
 
     for(let i = 0; i < filas.length; i += 200){
@@ -6960,7 +6981,8 @@ async function importarCalendarioRfen(){
       if(error) throw new Error('al guardar: ' + error.message);
     }
 
-    if(estado) estado.textContent = `✅ ${filas.length} competiciones nacionales de ${temporada}.` +
+    const conSede = filas.filter(f => f.sede).length;
+    if(estado) estado.textContent = `✅ ${filas.length} competiciones nacionales de ${temporada} · ${conSede} con sede.` +
       (errores.length ? ` (${errores.length} meses con problemas)` : '');
     await cargarCampeonatos(true);
 
