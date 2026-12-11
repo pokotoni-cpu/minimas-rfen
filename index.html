@@ -4913,6 +4913,31 @@ async function renderProxCampeonato(){
   conts.forEach(c2 => { c2.innerHTML = html; });
 }
 
+// Las competiciones se agrupan por tipo, como las publica la federación
+function tipoDeCompeticion(nombre){
+  const n = sinAcentos(String(nombre || '')).toLowerCase();
+  if(/\bliga\b/.test(n)) return 'ligas';
+  if(/trofeo/.test(n) && /club/.test(n)) return 'trofeos_clubes';
+  if(/trofeo/.test(n)) return 'trofeos_federativos';
+  if(/campeonato/.test(n) && /autonom/.test(n)) return 'autonomicos';
+  return 'otros';
+}
+
+const TIPOS_COMPETICION = [
+  ['ligas', 'Ligas'],
+  ['trofeos_clubes', 'Trofeos de clubes'],
+  ['trofeos_federativos', 'Trofeos federativos'],
+  ['autonomicos', 'Campeonato autonómico'],
+  ['otros', 'Otras']
+];
+
+let filtroTipoCompeticion = 'ligas';
+
+function setTipoCompeticion(tipo){
+  filtroTipoCompeticion = tipo;
+  renderCampeonatos();
+}
+
 async function renderCampeonatos(){
   const cont = document.getElementById('listaCampeonatos');
   if(!cont) return;
@@ -4931,7 +4956,21 @@ async function renderCampeonatos(){
   }
 
   const hoy = new Date();
-  const grupos = agruparCampeonatos(CAMPEONATOS.filas);
+  const todos = agruparCampeonatos(CAMPEONATOS.filas);
+
+  const cuenta = {};
+  todos.forEach(g => {
+    const k = tipoDeCompeticion(g.nombre);
+    cuenta[k] = (cuenta[k] || 0) + 1;
+  });
+
+  const chips = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
+    TIPOS_COMPETICION.filter(([k]) => cuenta[k]).map(([k, etiqueta]) =>
+      `<span class="filter-chip ${k === filtroTipoCompeticion ? 'active' : ''}" onclick="setTipoCompeticion('${k}')">${etiqueta} (${cuenta[k]})</span>`
+    ).join('') +
+    '</div>';
+
+  const grupos = todos.filter(g => tipoDeCompeticion(g.nombre) === filtroTipoCompeticion);
   const futuros = grupos.filter(g => diasHasta(g.fecha_inicio, hoy) >= 0);
   const pasados = grupos.filter(g => diasHasta(g.fecha_inicio, hoy) < 0);
 
@@ -4964,7 +5003,7 @@ async function renderCampeonatos(){
     </div>`;
   };
 
-  cont.innerHTML =
+  cont.innerHTML = chips +
     (futuros.length ? futuros.map(tarjeta).join('') : '<div class="empty-state"><div class="empty-text">No hay campeonatos próximos.</div></div>') +
     (pasados.length ? `<div class="section-title" style="font-size:18px;margin:16px 0 8px;">Ya celebrados</div>` + pasados.slice(-4).reverse().map(tarjeta).join('') : '');
 }
