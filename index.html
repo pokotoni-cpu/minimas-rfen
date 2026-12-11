@@ -5318,7 +5318,8 @@ function buscarCompeticionLive(nombre, iso, competiciones, sede){
 
 // Abre el live en esa competición (o deja la lista si no la encuentra)
 async function irAlLiveDe(nombre, iso, sede){
-  showToast('Buscando esa competición en el live…');
+  // Con la sede conocida se va directo; sin ella se avisa de que está buscando
+  if(!sede) showToast('Buscando esa competición en el live…');
   await cargarCompeticionesESP();
 
   const competicion = buscarCompeticionLive(nombre, iso, null, sede || null);
