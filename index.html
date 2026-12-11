@@ -4854,7 +4854,7 @@ async function renderProxCampeonato(){
     const mapa = mia ? urlMapa(mia.sede, mia.instalacion) : null;
     const cats = c.categorias ? String(c.categorias).split(',').map(x => x.trim()).filter(Boolean).join(' · ') : '';
 
-    return `<div class="card" style="cursor:pointer;margin-bottom:8px;border-color:var(--agua-light);padding:11px 13px;" onclick="irAlLiveDe('${escJs(c.nombre)}','${String(c.fecha_inicio).slice(0,10)}')">
+    return `<div class="card" style="cursor:pointer;margin-bottom:8px;border-color:var(--agua-light);padding:11px 13px;" onclick="irAlLiveDe('${escJs(c.nombre)}','${String(c.fecha_inicio).slice(0,10)}','${escJs(mia ? mia.sede : '')}')">
       <div style="display:flex;align-items:flex-start;gap:10px;">
         <div style="font-size:20px;line-height:1.2;">📅</div>
         <div style="flex:1;min-width:0;">
@@ -5245,7 +5245,7 @@ function fechaEnLive(competicion, iso){
 }
 
 // Devuelve la competición del live que mejor encaja, o null
-function buscarCompeticionLive(nombre, iso, competiciones){
+function buscarCompeticionLive(nombre, iso, competiciones, sede){
   const lista = competiciones || (typeof LIVE_COMPETICIONES !== 'undefined' ? LIVE_COMPETICIONES : []) || [];
   if(!lista.length) return null;
 
@@ -5257,6 +5257,15 @@ function buscarCompeticionLive(nombre, iso, competiciones){
     // con nombres casi idénticos en meses distintos, y abrir la equivocada es
     // peor que no abrir ninguna.
     if(!fechaEnLive(c, iso)) return;
+
+    // Si se sabe la sede, solo vale la competición que la nombre
+    if(sede && !tokensLive(c.name).join(' ').includes(String(sede).toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3)[0] || '\u0000')){
+      const claveSede = String(sede).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+      const nombreMeet = String(c.name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+      if(!nombreMeet.includes(claveSede)) return;
+    }
 
     const suyos = new Set(tokensLive(c.name));
     let comunes = 0;
@@ -5281,11 +5290,11 @@ function buscarCompeticionLive(nombre, iso, competiciones){
 }
 
 // Abre el live en esa competición (o deja la lista si no la encuentra)
-async function irAlLiveDe(nombre, iso){
+async function irAlLiveDe(nombre, iso, sede){
   showToast('Buscando esa competición en el live…');
   await cargarCompeticionesESP();
 
-  const competicion = buscarCompeticionLive(nombre, iso);
+  const competicion = buscarCompeticionLive(nombre, iso, null, sede || null);
   showScreen('Live');
 
   if(!competicion){
