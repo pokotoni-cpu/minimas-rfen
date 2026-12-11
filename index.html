@@ -6937,6 +6937,82 @@ async function descargarCalendarioRfen(onProgreso){
   return { competiciones: agruparCompeticionesRfen(todas), errores, temporada };
 }
 
+
+// De la primera página de una normativa: nombre, lugar y piscina
+function leerCabeceraNormativa(lineas){
+  const texto = (lineas || []).join(' ').replace(/\s+/g, ' ');
+
+  const lugar = (texto.match(/LUGAR\s*:?\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ'\-\s.]{3,40})/i) || [])[1] || '';
+  const piscina = (texto.match(/PISCINA\s*:?\s*([^]{0,90}?)(?:\d\s*\.|EDADES)/i) || [])[1] || '';
+  const nombre = (texto.match(/((?:[A-Z0-9]{1,4}\s+)?(?:CAMPEONATO|COPA) DE ESPAÑA[^]{0,90}?)(?:\s+Temporada|\s+\d\.)/) || [])[1] || '';
+
+  const limpio = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+  // "Por determinar" no es una sede
+  const esReal = (s) => !!s && !/por determinar/i.test(s);
+
+  return {
+    nombre: limpio(nombre).slice(0, 120),
+    lugar: esReal(lugar) ? limpio(lugar).replace(/\s+$/, '') : '',
+    piscina: esReal(piscina) ? limpio(piscina).replace(/[,;\s]+$/, '') : ''
+  };
+}
+
+// Del HTML de la página de normativas, los PDFs
+function enlacesNormativas(html){
+  return [...new Set([...String(html || '').matchAll(/href="([^"]+\.pdf[^"]*)"/gi)]
+    .map(m => m[1])
+    .filter(u => /rfen\.es/.test(u)))];
+}
+
+// Lee una normativa completa (PDF) y devuelve su cabecera
+async function leerNormativaCabecera(arrayBuffer){
+  const pdfjs = await cargarPdfJs();
+  const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+  const lineas = [];
+
+  for(let n = 1; n <= Math.min(2, pdf.numPages); n++){
+    const pagina = await pdf.getPage(n);
+    const contenido = await pagina.getTextContent();
+    lineas.push(...contenido.items.filter(i => i.str).map(i => i.str));
+  }
+
+  return leerCabeceraNormativa(lineas);
+}
+
+
+// Busca la normativa que corresponde a cada competición del calendario
+function emparejarNormativas(competiciones, normativas){
+  const palabras = (s) => String(s || '').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 3 && !['copa', 'campeonato', 'espana', 'natacion', 'division'].includes(w));
+
+  const norm = normativas.filter(n => n.lugar || n.piscina);
+
+  competiciones.forEach(c => {
+    const mio = new Set(palabras(c.nombre));
+    let mejor = null, mejorPunto = 0;
+
+    norm.forEach(n => {
+      const suyos = new Set(palabras(n.nombre));
+      let comunes = 0;
+      mio.forEach(w => { if(suyos.has(w)) comunes++; });
+      const union = new Set([...mio, ...suyos]).size;
+      const punto = union ? comunes / union : 0;
+      if(punto > mejorPunto){ mejorPunto = punto; mejor = n; }
+    });
+
+    if(mejor && mejorPunto >= 0.3){
+      if(mejor.lugar) c.sede = mejor.lugar;
+      if(mejor.piscina) c.instalacion = mejor.piscina;
+    }
+  });
+
+  return competiciones;
+}
+
 // ── Importación desde Administración ──────────────────────────────────────
 async function importarCalendarioRfen(){
   const estado = document.getElementById('admRfenEstado');
@@ -6953,6 +7029,25 @@ async function importarCalendarioRfen(){
       if(estado) estado.textContent = 'No se ha reconocido ninguna competición.' + (errores.length ? ' ' + errores.slice(0, 3).join(' · ') : '');
       return;
     }
+
+    // Las sedes vienen en las normativas (LUGAR y PISCINA), no en el calendario
+    if(estado) estado.textContent = '⏳ Leyendo las normativas para sacar las piscinas…';
+    try{
+      const r = await fetch('/api/actas?url=' + encodeURIComponent('https://rfen.es/especialidades/natacion/section/normativas-natacion-26-27'));
+      const pdfs = enlacesNormativas(await r.text());
+      const normativas = [];
+
+      for(const u of pdfs.slice(0, 24)){
+        try{
+          const rp = await fetch('/api/actas?url=' + encodeURIComponent(u));
+          if(!rp.ok) continue;
+          const cab = await leerNormativaCabecera(await rp.arrayBuffer());
+          if(cab.lugar || cab.piscina) normativas.push(cab);
+        }catch(e){}
+      }
+
+      emparejarNormativas(competiciones, normativas);
+    }catch(e){ /* sin normativas se importan igual, sin sede */ }
 
     const hoyISO = new Date().toISOString().slice(0, 10);
     const futuras = competiciones.filter(c => c.fecha_fin >= hoyISO);
@@ -6974,6 +7069,7 @@ async function importarCalendarioRfen(){
       ambito: 'nacional',
       territorio: 'ESP',
       sede: c.sede ? c.sede.slice(0, 80) : null,
+      instalacion: c.instalacion ? String(c.instalacion).slice(0, 120) : null,
       fecha_inicio: c.fecha_inicio,
       fecha_fin: c.fecha_fin,
       enlace: c.enlace ? c.enlace.slice(0, 300) : null
