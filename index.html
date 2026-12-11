@@ -6776,8 +6776,7 @@ async function renderCompeticionesPorTipo(){
   const delTipo = grupos
     .filter(g => tipoDeCompeticion(g.nombre) === filtroTipoCompeticion)
     .filter(g => diasHasta(g.fecha_inicio, hoy) >= 0)
-    .sort((a, b) => String(a.fecha_inicio).localeCompare(String(b.fecha_inicio)))
-    .slice(0, 4);
+    .sort((a, b) => String(a.fecha_inicio).localeCompare(String(b.fecha_inicio)));
 
   const filas = delTipo.map(g => {
     const p = estadoCompeticion(g, hoy);
