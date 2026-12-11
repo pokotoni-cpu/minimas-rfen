@@ -4818,7 +4818,11 @@ function proximosCampeonatos(filas, hoy, u){
   const quien = (u !== undefined) ? u : (typeof usuario !== 'undefined' ? usuario : null);
   const lista = (filas || []).filter(c => c && c.fecha_inicio && campeonatoParaNadador(c, quien));
 
-  const vivas = lista.filter(c => diasHasta(finCampeonato(c), hoyD) >= 0);
+  // Las nacionales no van en la tarjeta de proximas: el calendario de la RFEN
+  // no dice que clubes estan clasificados, asi que saldrian para todos.
+  const mias = lista.filter(c => c.ambito !== 'nacional');
+
+  const vivas = mias.filter(c => diasHasta(finCampeonato(c), hoyD) >= 0);
   if(!vivas.length) return [];
 
   // Si hay alguna en curso, se muestran todas las que están en curso; si no,
