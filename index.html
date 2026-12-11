@@ -5276,6 +5276,15 @@ function buscarCompeticionLive(nombre, iso, competiciones, sede){
   const lista = competiciones || (typeof LIVE_COMPETICIONES !== 'undefined' ? LIVE_COMPETICIONES : []) || [];
   if(!lista.length) return null;
 
+  // Con la sede conocida se busca por ella: cinco jornadas del mismo día
+  // comparten casi todo el nombre y el parecido no basta para separarlas.
+  if(sede){
+    const norm = (s) => String(s || '').toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    const clave = norm(sede);
+    return lista.find(c => fechaEnLive(c, iso) && norm(c.name).includes(clave)) || null;
+  }
+
   const mio = new Set(tokensLive(nombre));
   let mejor = null, mejorPunto = 0;
 
@@ -5284,15 +5293,6 @@ function buscarCompeticionLive(nombre, iso, competiciones, sede){
     // con nombres casi idénticos en meses distintos, y abrir la equivocada es
     // peor que no abrir ninguna.
     if(!fechaEnLive(c, iso)) return;
-
-    // Si se sabe la sede, solo vale la competición que la nombre
-    if(sede && !tokensLive(c.name).join(' ').includes(String(sede).toLowerCase()
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 3)[0] || '\u0000')){
-      const claveSede = String(sede).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-      const nombreMeet = String(c.name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-      if(!nombreMeet.includes(claveSede)) return;
-    }
 
     const suyos = new Set(tokensLive(c.name));
     let comunes = 0;
