@@ -6683,6 +6683,19 @@ async function publicarNormativasRfen(){
    Ligas · Trofeos de clubes · Trofeos federativos · Campeonato autonómico.
    ══════════════════════════════════════════════════════════════════════════ */
 
+// Competición abierta en la ficha (null = lista)
+let competicionAbierta = null;
+
+function abrirFichaCompeticion(clave){
+  competicionAbierta = clave;
+  renderCompeticionesPorTipo();
+}
+
+function cerrarFichaCompeticion(){
+  competicionAbierta = null;
+  renderCompeticionesPorTipo();
+}
+
 async function renderCompeticionesPorTipo(){
   const cont = document.getElementById('competicionesPorTipo');
   if(!cont) return;
@@ -6712,6 +6725,45 @@ async function renderCompeticionesPorTipo(){
         `<span class="filter-chip ${k === filtroTipoCompeticion ? 'active' : ''}" onclick="setTipoCompeticion('${k}')">${etiqueta} (${cuenta[k]})</span>`)
       .join('') + '</div>';
 
+  // ── Ficha de una competición ────────────────────────────────────────────
+  if(competicionAbierta){
+    const g = grupos.find(x => (String(x.nombre) + '|' + String(x.fecha_inicio).slice(0, 10)) === competicionAbierta);
+    if(!g){ competicionAbierta = null; }
+    else{
+      const e = estadoCompeticion(g, hoy);
+      const fechas = (g.fecha_fin && String(g.fecha_fin) !== String(g.fecha_inicio))
+        ? fechaLarga(g.fecha_inicio) + ' – ' + fechaLarga(g.fecha_fin)
+        : fechaLarga(g.fecha_inicio);
+      const cats = g.categorias ? String(g.categorias).split(',').map(x => x.trim()).filter(Boolean).join(' · ') : '';
+      const mio = (typeof grupoDeClub === 'function') ? grupoDeClub(usuario?.club) : null;
+
+      const sedes = (g.sedes || []).map(s => {
+        const mapa = urlMapa(s.sede, s.instalacion);
+        const limpia = String(s.sede || '').replace(/[\s·]+$/, '');
+        const esMia = s.grupos && mio && String(s.grupos).toUpperCase().includes(String(mio).toUpperCase());
+        return `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9;">
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:19px;font-weight:${esMia ? 700 : 500};color:${esMia ? 'var(--agua-light)' : 'inherit'};">${esc(limpia || 'Sede por confirmar')}</div>
+            ${s.instalacion ? `<div style="font-size:17px;color:#93a3b5;">${esc(s.instalacion)}</div>` : ''}
+            ${s.grupos ? `<div style="font-size:16px;color:#93a3b5;">grupos ${esc(s.grupos)}</div>` : ''}
+          </div>
+          ${mapa ? `<a href="${mapa}" target="_blank" rel="noopener" style="font-size:17px;color:#3d4a58;text-decoration:underline;flex-shrink:0;">🗺️</a>` : ''}
+        </div>`;
+      }).join('');
+
+      cont.innerHTML = `<button onclick="cerrarFichaCompeticion()" style="background:rgba(26,26,46,.06);border:1px solid var(--card-border);border-radius:10px;padding:7px 12px;color:#3d4a58;font-size:18px;cursor:pointer;margin-bottom:10px;">← Competiciones</button>
+        <div class="card" style="padding:14px;">
+          <div style="font-size:17px;color:#93a3b5;text-transform:uppercase;letter-spacing:.5px;">${esc(fechas)}</div>
+          <div style="font-weight:700;font-size:22px;margin-top:2px;">${esc(g.nombre)}</div>
+          ${cats ? `<div style="font-size:18px;color:#5a6b7d;margin-top:2px;">${esc(cats)}</div>` : ''}
+          ${e ? `<div style="font-size:18px;color:${e.color};font-weight:600;margin-top:6px;">${e.texto}</div>` : ''}
+          <div style="margin-top:10px;">${sedes || '<div style="font-size:18px;color:#93a3b5;">Sin sedes publicadas</div>'}</div>
+          ${g.enlace ? `<a href="${esc(g.enlace)}" target="_blank" rel="noopener" style="display:inline-block;margin-top:10px;font-size:18px;color:var(--agua-light);text-decoration:underline;">📄 Normativa y documentos</a>` : ''}
+        </div>`;
+      return;
+    }
+  }
+
   const delTipo = grupos
     .filter(g => tipoDeCompeticion(g.nombre) === filtroTipoCompeticion)
     .filter(g => diasHasta(g.fecha_inicio, hoy) >= 0)
@@ -6725,7 +6777,7 @@ async function renderCompeticionesPorTipo(){
     const limpiar = (x) => String(x || '').replace(/[\s·]+$/, '');
     const sedeTxt = mia ? limpiar(mia.sede) : sedes.slice(0, 3).map(limpiar).filter(Boolean).join(' · ');
 
-    return `<div class="card" style="margin-bottom:8px;padding:10px 13px;cursor:pointer;" onclick="abrirCampeonato?abrirCampeonato('${escJs(g.nombre)}'):showScreen('Campeonatos')">
+    return `<div class="card" style="margin-bottom:8px;padding:10px 13px;cursor:pointer;" onclick="abrirFichaCompeticion('${escJs(g.nombre)}|${String(g.fecha_inicio).slice(0, 10)}')">
       <div style="font-size:16px;color:#93a3b5;text-transform:uppercase;letter-spacing:.5px;">${esc(fechaLarga(g.fecha_inicio))}</div>
       <div style="font-weight:600;font-size:20px;margin-top:1px;">${esc(g.nombre)}</div>
       <div style="font-size:18px;color:var(--agua-light);margin-top:2px;">📍 ${esc(sedeTxt)}</div>
