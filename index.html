@@ -294,7 +294,6 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
       <div class="section-title" id="titleMarcas">Competiciones</div>
       <div id="proxCampeonatoMarcas"></div>
       <div id="competicionesPorTipo"></div>
-      <div id="resumenClasificacion"></div>
       <div class="form-grid" style="margin-bottom:10px;">
         <select class="input-field" id="misMarcasEstilo" onchange="renderMarcas()" style="font-size:18px;">
           <option value="">Todos los estilos</option>
@@ -637,6 +636,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
       <div id="adminAcceso" style="display:none;margin-bottom:10px;">
         <button class="btn-primary" onclick="showScreen('Admin')">⚙️ Administrar mínimas</button>
       </div>
+      <div id="resumenClasificacion" style="margin-bottom:14px;"></div>
       <div id="perfilImportar" style="margin-bottom:14px;"></div>
       <button class="btn-danger" onclick="doLogout()">Cerrar sesión</button>
       </div>
@@ -1664,7 +1664,7 @@ function showScreen(name){
   if(name==='Campeonatos')renderCampeonatos();
   if(name==='MisMinimas')renderMisMinimas();
   if(name==='Marcas')renderCompeticionesPorTipo();
-  if(name==='Perfil')moverImportacionAPerfil();
+  if(name==='Perfil'){ moverImportacionAPerfil(); renderResumenClasificacion(); }
   if(name==='Liga')renderLiga();
 }
 
