@@ -4679,18 +4679,42 @@ function finCampeonato(c){
   return String((c && (c.fecha_fin || c.fecha_inicio)) || '');
 }
 
+// La liga se organiza por provincias: un club de Valencia no va a la sede de
+// Castellón ni a la de Alicante. El nombre del club y el de la sede suelen
+// llevar el municipio, así que se usa eso para descartar.
+const CIUDADES_CVA = {
+  castellon: ['castellon', 'castello', 'vinaros', 'benicarlo', 'onda', 'vila-real', 'vilareal', 'la vall',
+              'borriana', 'almassora', 'nules', 'benicassim', 'benicassin', 'morella', 'segorbe', 'lucena',
+              'torreblanca', 'peniscola', 'almenara'],
+  alicante: ['alicante', 'alacant', 'elche', 'elx', 'petrer', 'san vicente', 'torrevieja', 'elda', 'alcoy',
+             'alcoi', 'orihuela', 'novelda', 'horadada', 'sax', 'villena', 'crevillente', 'ondara', 'denia',
+             'xabia', 'javea', 'benidorm', 'aspe', 'monovar', 'pinoso', 'callosa'],
+  valencia: ['valencia', 'valenciano', 'gandia', 'xativa', 'alzira', 'torrent', 'picassent', 'benimamet',
+             'xirivella', 'mislata', 'carpesa', 'sagunto', 'sagunt', 'paterna', 'burjassot', 'catarroja',
+             'silla', 'sueca', 'oliva', 'ontinyent', 'aldaia', 'quart', 'manises', 'ribarroja', 'lliria',
+             'betera', 'alcudia', 'tavernes', 'cullera', 'enguera', 'requena', 'utiel', 'chiva']
+};
+
+function provinciaDeTexto(txt){
+  const s = String(txt || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for(const [prov, ciudades] of Object.entries(CIUDADES_CVA)){
+    if(ciudades.some(ciudad => s.includes(ciudad))) return prov;
+  }
+  return null;
+}
+
 // ¿Esta competición es para este nadador? Se mira la categoría y, si la
 // competición reparte grupos, que su club esté en alguno de ellos.
 function campeonatoParaNadador(g, u){
   if(!g) return false;
   if(!u) return true;
 
-  // Un entrenador tiene nadadores en varias categorías: ve todas las
-  // competiciones, no solo las de su propio año de nacimiento.
-  if(u.rol === 'entrenador') return true;
+  // Un entrenador tiene nadadores en varias categorías: no se filtra por la
+  // suya, pero sí por provincia, que es lo que decide a qué sede se va.
+  const esEntrenador = u.rol === 'entrenador';
 
   // Categoría: "Infantil,Junior,Absoluto". Un Sub20 compite como absoluto.
-  if(g.categorias){
+  if(!esEntrenador && g.categorias){
     const lista = String(g.categorias).split(',').map(x => sinAcentos(x)).filter(Boolean);
     const mia = sinAcentos(categoriaDe(u.ano).categoria);
     const alias = mia === 'sub20' ? ['absoluto', 'junior'] : [mia];
@@ -4703,6 +4727,14 @@ function campeonatoParaNadador(g, u){
   if(grupos.length){
     const mio = (typeof grupoDeClub === 'function') ? grupoDeClub(u.club) : null;
     if(mio && !grupos.includes(String(mio).toUpperCase())) return false;
+  }
+
+  // Provincia: la liga va por provincias y un club de Valencia no nada en la
+  // sede de Castellón ni en la de Alicante.
+  const miProvincia = provinciaDeTexto(u.club);
+  if(miProvincia){
+    const suya = provinciaDeTexto([g.nombre, (g.sedes || []).map(s => s.sede).join(' ')].join(' '));
+    if(suya && suya !== miProvincia) return false;
   }
 
   return true;
