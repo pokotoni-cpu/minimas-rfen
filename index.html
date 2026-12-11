@@ -6751,7 +6751,10 @@ async function renderCompeticionesPorTipo(){
             ${s.instalacion ? `<div style="font-size:17px;color:#93a3b5;">${esc(s.instalacion)}</div>` : ''}
             ${s.grupos ? `<div style="font-size:16px;color:#93a3b5;">grupos ${esc(s.grupos)}</div>` : ''}
           </div>
-          ${mapa ? `<a href="${mapa}" target="_blank" rel="noopener" style="font-size:17px;color:#3d4a58;text-decoration:underline;flex-shrink:0;">🗺️</a>` : ''}
+          <div style="display:flex;gap:8px;flex-shrink:0;align-items:center;">
+            ${mapa ? `<a href="${mapa}" target="_blank" rel="noopener" style="font-size:18px;text-decoration:none;" title="Cómo llegar">🗺️</a>` : ''}
+            ${limpia ? `<button onclick="irAlLiveDe('${escJs(g.nombre)}','${String(g.fecha_inicio).slice(0, 10)}','${escJs(limpia)}')" style="background:none;border:1px solid var(--card-border);border-radius:8px;padding:3px 8px;font-size:17px;color:var(--agua-light);cursor:pointer;" title="Ver esta sede en el live">🔴 Live</button>` : ''}
+          </div>
         </div>`;
       }).join('');
 
