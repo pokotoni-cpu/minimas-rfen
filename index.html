@@ -665,12 +665,12 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
 
   <!-- BOTTOM NAV -->
   <div class="bottom-nav" id="bottomNav" style="display:none;">
-    <button class="bottom-btn active" id="btnMarcas" onclick="showScreen('Marcas')"><span class="icon">🏅</span><span id="navMarcasLabel">Mis marcas</span></button>
-    <button class="bottom-btn" id="btnRegistrar" onclick="showScreen('Registrar')"><span class="icon">➕</span>Registrar</button>
+    <button class="bottom-btn active" id="btnMarcas" onclick="showScreen('Marcas')"><span class="icon">🏅</span><span id="navMarcasLabel">Competiciones</span></button>
+    <button class="bottom-btn" id="btnRegistrar" style="display:none;" onclick="showScreen('Registrar')"><span class="icon">➕</span>Registrar</button>
     <button class="bottom-btn" id="btnMinimas" onclick="showScreen('Minimas')"><span class="icon">📋</span>Mínimas</button>
     <button class="bottom-btn" id="btnRanking" onclick="showScreen('Ranking')"><span class="icon">🏆</span>Ranking</button>
     <button class="bottom-btn" id="btnLive" onclick="showScreen('Live')"><span class="icon">🔴</span>Live</button>
-    <button class="bottom-btn" id="btnPerfil" onclick="showScreen('Perfil')"><span class="icon">👤</span>Perfil</button>
+    <button class="bottom-btn" id="btnPerfil" style="order:-1;" onclick="showScreen('Perfil')"><span class="icon">👤</span><span id="navNombre">Perfil</span></button>
   </div>
 </div>
 
