@@ -558,7 +558,9 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
       <details style="margin-top:22px;">
         <summary style="cursor:pointer;font-size:18px;color:var(--agua-light);">Campeonatos y plazos</summary>
         <div style="font-size:16px;color:#5a6b7d;margin:8px 0;line-height:1.5;">Los que salen en la tarjeta de "¿Me clasifico?".</div>
+        <button class="btn-primary" id="admRfenBoton" style="margin-bottom:8px;margin-left:8px;" onclick="importarCalendarioRfen()">🇪🇸 Descargar calendario de la RFEN</button>
         <button class="btn-primary" id="admCalBoton" style="margin-bottom:8px;" onclick="importarCalendarioFncv()">⬇️ Descargar calendario de la FNCV</button>
+        <div id="admRfenEstado" style="font-size:21px;margin-bottom:8px;line-height:1.45;"></div>
         <div id="admCalEstado" style="font-size:17px;margin-bottom:12px;line-height:1.45;"></div>
         <input class="input-field" id="campNombre" placeholder="Nombre del campeonato" style="margin-bottom:6px;font-size:18px;">
         <input class="input-field" id="campSede" placeholder="Sede" style="margin-bottom:6px;font-size:18px;">
@@ -6803,6 +6805,159 @@ function moverImportacionAPerfil(){
   if(!destino || destino.firstChild) return;
   const origen = document.querySelector('#screenRegistrar .card');
   if(origen) destino.appendChild(origen);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   CALENDARIO NACIONAL (RFEN)
+   ──────────────────────────────────────────────────────────────────────────
+   La RFEN publica su calendario como una rejilla mensual: cada día trae sus
+   competiciones como elementos de una lista.
+
+       <div class="consultsCalendar_dayData" onclick='...selectDay("2026","12","18");'>
+         <div class="consultsCalendar_dayData_number">18</div>
+         <div class="consultsCalendar_dayData_list">
+           <div class="consultsCalendar_dayData_listElement">XXXVI COPA DE ESPAÑA ...</div>
+
+   De ahí salen el nombre y la fecha. Una competición que dura varios días
+   aparece en cada uno, así que las fechas consecutivas con el mismo nombre se
+   unen en una sola con inicio y fin.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function parsearMesCalendarioRfen(html, anio, mes){
+  const texto = String(html || '');
+  const salida = [];
+
+  // Cada día empieza con su onclick; se recorta hasta el siguiente
+  const marcador = /onclick='tplConsultsCalendar_selectDay\("(\d{4})",\s*"(\d{1,2})",\s*"(\d{1,2})"\);'/g;
+  const trozos = [];
+  let m;
+  while((m = marcador.exec(texto)) !== null){
+    trozos.push({ fecha: `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`, desde: m.index });
+  }
+
+  trozos.forEach((t, i) => {
+    const hasta = i + 1 < trozos.length ? trozos[i + 1].desde : texto.length;
+    const bloque = texto.slice(t.desde, hasta);
+
+    const nombres = [...bloque.matchAll(/consultsCalendar_dayData_listElement[^>]*>([^<]+)</g)]
+      .map(x => x[1].replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+
+    nombres.forEach(nombre => salida.push({ nombre, fecha: t.fecha }));
+  });
+
+  return salida;
+}
+
+// Une los días consecutivos de la misma competición
+function agruparDiasCalendarioRfen(dias){
+  const mapa = new Map();
+
+  (dias || []).forEach(d => {
+    const clave = String(d.nombre).toUpperCase();
+    const previo = mapa.get(clave);
+    if(!previo){
+      mapa.set(clave, { nombre: d.nombre, fecha_inicio: d.fecha, fecha_fin: d.fecha });
+      return;
+    }
+    if(d.fecha < previo.fecha_inicio) previo.fecha_inicio = d.fecha;
+    if(d.fecha > previo.fecha_fin) previo.fecha_fin = d.fecha;
+  });
+
+  return [...mapa.values()].sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
+}
+
+// Descarga una temporada completa: de octubre a septiembre
+async function descargarCalendarioRfen(onProgreso){
+  const hoy = new Date();
+  const inicio = hoy.getMonth() + 1 >= 10 ? hoy.getFullYear() : hoy.getFullYear() - 1;
+
+  const meses = [];
+  for(let i = 0; i < 12; i++){
+    const mes = ((9 + i) % 12) + 1;          // 10, 11, 12, 1, 2...
+    const anio = (9 + i) >= 12 ? inicio + 1 : inicio;
+    meses.push({ anio, mes });
+  }
+
+  const dias = [];
+  const errores = [];
+
+  for(let i = 0; i < meses.length; i++){
+    const { anio, mes } = meses[i];
+    if(onProgreso) onProgreso(i, meses.length, `${mes}/${anio}`);
+    try{
+      const url = `https://rfen.es/especialidades/natacion/calendario/?_year=${anio}&_month=${mes}&_view=calendar`;
+      const r = await fetch(LECTOR_URL + url);
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      dias.push(...parsearMesCalendarioRfen(await r.text(), anio, mes));
+    }catch(e){
+      errores.push(`${mes}/${anio}: ${e.message}`);
+    }
+  }
+
+  return { competiciones: agruparDiasCalendarioRfen(dias), errores, temporada: `${inicio}/${inicio + 1}` };
+}
+
+// ── Importación desde Administración ──────────────────────────────────────
+async function importarCalendarioRfen(){
+  const estado = document.getElementById('admRfenEstado');
+  const boton = document.getElementById('admRfenBoton');
+  if(boton) boton.disabled = true;
+  if(estado) estado.textContent = '⏳ Leyendo el calendario de la RFEN (12 meses)…';
+
+  try{
+    const { competiciones, errores, temporada } = await descargarCalendarioRfen((i, n, etiqueta) => {
+      if(estado) estado.textContent = `⏳ Leyendo ${i + 1}/${n}: ${etiqueta}`;
+    });
+
+    if(!competiciones.length){
+      if(estado) estado.textContent = 'No se ha reconocido ninguna competición.' + (errores.length ? ' ' + errores.join(' · ') : '');
+      return;
+    }
+
+    const hoyISO = new Date().toISOString().slice(0, 10);
+    const futuras = competiciones.filter(c => c.fecha_fin >= hoyISO);
+
+    if(!futuras.length){
+      if(estado) estado.textContent = 'El calendario solo tiene competiciones pasadas.';
+      return;
+    }
+
+    const resumen = futuras.slice(0, 8).map(c => `· ${c.fecha_inicio} — ${c.nombre}`).join('\n');
+    if(!confirm(`He encontrado ${futuras.length} competiciones nacionales:\n\n${resumen}${futuras.length > 8 ? '\n…' : ''}\n\n¿Sustituir las nacionales de la temporada ${temporada}?`)) return;
+
+    // Las nacionales las manda la RFEN: se borran las de esta temporada y se
+    // ponen las nuevas, para no acumular duplicados.
+    const { error: errBorrar } = await sb.from('campeonatos')
+      .delete().eq('territorio', 'ESP').eq('temporada', temporada);
+    if(errBorrar) throw new Error('al borrar: ' + errBorrar.message);
+
+    const filas = futuras.map(c => ({
+      nombre: c.nombre.slice(0, 120),
+      temporada,
+      ambito: 'nacional',
+      territorio: 'ESP',
+      sede: null,
+      fecha_inicio: c.fecha_inicio,
+      fecha_fin: c.fecha_fin,
+      enlace: null
+    }));
+
+    for(let i = 0; i < filas.length; i += 200){
+      const { error } = await sb.from('campeonatos').insert(filas.slice(i, i + 200));
+      if(error) throw new Error('al guardar: ' + error.message);
+    }
+
+    if(estado) estado.textContent = `✅ ${filas.length} competiciones nacionales de ${temporada}.` +
+      (errores.length ? ` (${errores.length} meses con problemas)` : '');
+    await cargarCampeonatos(true);
+
+  }catch(e){
+    if(estado) estado.textContent = 'Error: ' + e.message +
+      (/row-level security/i.test(e.message) ? ' — ejecuta sql/17-campeonatos-nacionales.sql' : '');
+  }finally{
+    if(boton) boton.disabled = false;
+  }
 }
 
 </script>
