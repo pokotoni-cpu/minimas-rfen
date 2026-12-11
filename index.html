@@ -4844,8 +4844,12 @@ async function renderProxCampeonato(){
 
   const tarjeta = (c) => {
     const p = estadoCompeticion(c);
-    const mia = (c.sedes || []).find(s => sedeSugerida(s, usuario?.club)) || (c.sedes || [])[0];
-    const sedeTxt = mia ? mia.sede : (c.sedes.length === 1 ? c.sedes[0].sede : 'varias sedes');
+    // Solo se elige una sede si el calendario dice qué grupos nadan en cada una.
+    // Si no lo dice, elegir una es adivinar: se enseñan todas.
+    const sedes = c.sedes || [];
+    const conGrupos = sedes.some(s => s.grupos);
+    const mia = conGrupos ? (sedes.find(s => sedeSugerida(s, usuario?.club)) || sedes[0]) : (sedes.length === 1 ? sedes[0] : null);
+    const sedeTxt = mia ? mia.sede : sedes.map(s => s.sede).join(' · ');
     const piscinaTxt = mia && mia.piscina ? ` · ${mia.piscina} m` : '';
     const mapa = mia ? urlMapa(mia.sede, mia.instalacion) : null;
     const cats = c.categorias ? String(c.categorias).split(',').map(x => x.trim()).filter(Boolean).join(' · ') : '';
@@ -4859,6 +4863,7 @@ async function renderProxCampeonato(){
           ${cats ? `<div style="font-size:17px;color:#93a3b5;margin-top:1px;">${esc(cats)}</div>` : ''}
           <div style="font-size:19px;color:var(--agua-light);font-weight:600;margin-top:4px;">📍 ${esc(sedeTxt)}${piscinaTxt}</div>
           ${mapa ? `<a href="${mapa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="display:inline-block;margin-top:3px;font-size:17px;color:#3d4a58;text-decoration:underline;">🗺️ Cómo llegar</a>` : ''}
+          ${(!mia && sedes.length > 1) ? `<div style="font-size:16px;color:#93a3b5;margin-top:3px;">varias sedes: comprueba en la normativa a cuál va tu club</div>` : ''}
           ${p ? `<div style="font-size:17px;color:${p.color};font-weight:600;margin-top:5px;">${p.texto}</div>` : ''}
         </div>
         <div style="font-size:22px;color:rgba(90,107,125,.5);">›</div>
