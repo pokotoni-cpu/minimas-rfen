@@ -308,6 +308,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
           <option value="minima">Con mínima primero</option>
         </select>
       </div>
+      <div id="competicionesPorTipo"></div>
       <div id="listaMarcas"><div class="loading"><span class="spinner"></span>Cargando...</div></div>
     </div>
 
@@ -1660,6 +1661,7 @@ function showScreen(name){
   if(name==='Progreso')renderProgreso();
   if(name==='Campeonatos')renderCampeonatos();
   if(name==='MisMinimas')renderMisMinimas();
+  if(name==='Marcas')renderCompeticionesPorTipo();
   if(name==='Liga')renderLiga();
 }
 
@@ -6652,6 +6654,63 @@ async function publicarNormativasRfen(){
   }finally{
     boton.disabled = false;
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   COMPETICIONES POR TIPO
+   ──────────────────────────────────────────────────────────────────────────
+   En la pestaña Competiciones, encima de las marcas, aparecen las
+   competiciones del club separadas como las publica la federación:
+   Ligas · Trofeos de clubes · Trofeos federativos · Campeonato autonómico.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+async function renderCompeticionesPorTipo(){
+  const cont = document.getElementById('competicionesPorTipo');
+  if(!cont) return;
+
+  if(!CAMPEONATOS.cargada && !CAMPEONATOS.cargando) await cargarCampeonatos();
+
+  const todos = (CAMPEONATOS.filas || []).map(c => c);
+  if(!todos.length){ cont.innerHTML = ''; return; }
+
+  const hoy = new Date();
+  const grupos = agruparCampeonatos(todos);
+
+  const cuenta = {};
+  grupos.forEach(g => {
+    const k = tipoDeCompeticion(g.nombre);
+    cuenta[k] = (cuenta[k] || 0) + 1;
+  });
+
+  const chips = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">' +
+    TIPOS_COMPETICION
+      .filter(([k]) => cuenta[k])
+      .map(([k, etiqueta]) =>
+        `<span class="filter-chip ${k === filtroTipoCompeticion ? 'active' : ''}" onclick="setTipoCompeticion('${k}')">${etiqueta} (${cuenta[k]})</span>`)
+      .join('') + '</div>';
+
+  const delTipo = grupos
+    .filter(g => tipoDeCompeticion(g.nombre) === filtroTipoCompeticion)
+    .filter(g => diasHasta(g.fecha_inicio, hoy) >= 0)
+    .sort((a, b) => String(a.fecha_inicio).localeCompare(String(b.fecha_inicio)))
+    .slice(0, 4);
+
+  const filas = delTipo.map(g => {
+    const p = estadoCompeticion(g, hoy);
+    const sedes = (g.sedes || []).map(s => s.sede).filter(Boolean);
+    const mia = (g.sedes || []).filter(s => s.grupos).find(s => sedeSugerida(s, usuario?.club));
+    const sedeTxt = mia ? mia.sede : sedes.slice(0, 3).join(' · ');
+
+    return `<div class="card" style="margin-bottom:8px;padding:10px 13px;cursor:pointer;" onclick="abrirCampeonato?abrirCampeonato('${escJs(g.nombre)}'):showScreen('Campeonatos')">
+      <div style="font-size:16px;color:#93a3b5;text-transform:uppercase;letter-spacing:.5px;">${esc(fechaLarga(g.fecha_inicio))}</div>
+      <div style="font-weight:600;font-size:20px;margin-top:1px;">${esc(g.nombre)}</div>
+      <div style="font-size:18px;color:var(--agua-light);margin-top:2px;">📍 ${esc(sedeTxt)}</div>
+      ${p ? `<div style="font-size:17px;color:${p.color};margin-top:3px;">${p.texto}</div>` : ''}
+    </div>`;
+  }).join('');
+
+  cont.innerHTML = '<div class="section-title" style="margin-bottom:8px;">Competiciones</div>' + chips +
+    (filas || '<div style="font-size:18px;color:#93a3b5;">Nada en este tipo por ahora</div>');
 }
 
 </script>
