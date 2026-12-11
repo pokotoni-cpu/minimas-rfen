@@ -4946,7 +4946,17 @@ let filtroTipoCompeticion = 'ligas';
 
 function setTipoCompeticion(tipo){
   filtroTipoCompeticion = tipo;
-  renderCampeonatos();
+
+  // Los chips están en dos pantallas: Competiciones y Campeonatos. Se repinta
+  // la que se está viendo; si se llamaba solo a Campeonatos, en Competiciones
+  // el filtro cambiaba pero la lista no.
+  const enCompeticiones = document.getElementById('competicionesPorTipo');
+  if(enCompeticiones) renderCompeticionesPorTipo();
+
+  const enCampeonatos = document.getElementById('listaCampeonatos');
+  if(enCampeonatos && document.getElementById('screenCampeonatos')?.classList.contains('active')){
+    renderCampeonatos();
+  }
 }
 
 async function renderCampeonatos(){
