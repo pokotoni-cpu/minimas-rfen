@@ -291,8 +291,9 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
 
     <!-- MARCAS (nadador) / EQUIPO (entrenador) -->
     <div class="screen active" id="screenMarcas">
-      <div class="section-title" id="titleMarcas">Mis Marcas</div>
+      <div class="section-title" id="titleMarcas">Competiciones</div>
       <div id="proxCampeonatoMarcas"></div>
+      <div id="competicionesPorTipo"></div>
       <div id="resumenClasificacion"></div>
       <div class="form-grid" style="margin-bottom:10px;">
         <select class="input-field" id="misMarcasEstilo" onchange="renderMarcas()" style="font-size:18px;">
@@ -309,7 +310,6 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
           <option value="minima">Con mínima primero</option>
         </select>
       </div>
-      <div id="competicionesPorTipo"></div>
       <div id="listaMarcas"><div class="loading"><span class="spinner"></span>Cargando...</div></div>
     </div>
 
