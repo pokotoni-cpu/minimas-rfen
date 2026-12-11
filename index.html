@@ -6718,8 +6718,11 @@ async function renderCompeticionesPorTipo(){
   // de las tres provincias.
   const grupos = agruparCampeonatos(todos).filter(g => campeonatoParaNadador(g, usuario));
 
+  // El contador debe medir lo mismo que la lista: solo lo que no ha pasado.
+  const vigentes = grupos.filter(g => diasHasta(g.fecha_inicio, hoy) >= 0);
+
   const cuenta = {};
-  grupos.forEach(g => {
+  vigentes.forEach(g => {
     const k = tipoDeCompeticion(g.nombre);
     cuenta[k] = (cuenta[k] || 0) + 1;
   });
