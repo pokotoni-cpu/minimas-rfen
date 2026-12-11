@@ -21,10 +21,10 @@ export default async function handler(req, res) {
 
   const permitido =
     (destino.protocol === 'https:' || destino.protocol === 'http:') &&
-    /(^|\.)fncv\.es$/i.test(destino.hostname);
+    /(^|\.)(fncv|rfen)\.es$/i.test(destino.hostname);
 
   if (!permitido) {
-    return res.status(403).json({ error: 'Solo se permiten archivos de fncv.es' });
+    return res.status(403).json({ error: 'Solo se permiten archivos de fncv.es y rfen.es' });
   }
 
   try {
