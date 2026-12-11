@@ -4931,6 +4931,9 @@ function tipoDeCompeticion(nombre){
   if(/trofeo/.test(n) && /club/.test(n)) return 'trofeos_clubes';
   if(/trofeo/.test(n)) return 'trofeos_federativos';
   if(/campeonato/.test(n) && /autonom/.test(n)) return 'autonomicos';
+  // Antes que "otros": los nacionales de la RFEN
+  if(/campeonato de espana|copa de espana/.test(n)) return 'espana';
+  if(/\bespana\b/.test(n) && /campeonato|copa/.test(n)) return 'espana';
   return 'otros';
 }
 
@@ -4939,6 +4942,7 @@ const TIPOS_COMPETICION = [
   ['trofeos_clubes', 'Trofeos de clubes'],
   ['trofeos_federativos', 'Trofeos federativos'],
   ['autonomicos', 'Campeonato autonómico'],
+  ['espana', 'Campeonato de España'],
   ['otros', 'Otras']
 ];
 
