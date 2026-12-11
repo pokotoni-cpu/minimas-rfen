@@ -4812,14 +4812,19 @@ function proximosCampeonatos(filas, hoy, u){
   // todas las que empiezan el día más próximo.
   const enCurso = vivas.filter(c => diasHasta(c.fecha_inicio, hoyD) <= 0);
   const base = enCurso.length ? enCurso : vivas;
-  const fechaMin = base.map(c => String(c.fecha_inicio)).sort()[0];
-  const delDia = base.filter(c => String(c.fecha_inicio) === fechaMin);
+
+  // Se muestran las competiciones de las próximas fechas (no solo la primera):
+  // una liga y un trofeo pueden caer en semanas seguidas y el club va a las dos.
+  const fechas = [...new Set(base.map(c => String(c.fecha_inicio)))].sort().slice(0, 2);
+  const delDia = base.filter(c => fechas.includes(String(c.fecha_inicio)));
 
   const mio = (quien && typeof grupoDeClub === 'function') ? grupoDeClub(quien.club) : null;
   const esMiGrupo = (c) => mio && (c.sedes || []).some(s =>
     String(s.grupos || '').toUpperCase().split('+').map(x => x.trim()).includes(String(mio).toUpperCase()));
 
   return delDia.sort((a, b) => {
+    const fa = String(a.fecha_inicio), fb = String(b.fecha_inicio);
+    if(fa !== fb) return fa.localeCompare(fb);
     const ga = esMiGrupo(a) ? 0 : 1;
     const gb = esMiGrupo(b) ? 0 : 1;
     if(ga !== gb) return ga - gb;
