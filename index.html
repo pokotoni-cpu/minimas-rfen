@@ -1303,6 +1303,28 @@ function temporadaDeTexto(txt){
   if(iso) return etiquetaTemporada((+iso[2]) >= CFG_TEMPORADA.mesInicio ? +iso[1] : +iso[1] - 1);
   return temporadaActual();
 }
+// Iniciales para las vistas públicas: "MARTINEZ GARCIA, Hector" pasa a
+// "MARTINEZ G., Hector". Reduce la exposición de menores sin perder utilidad.
+function nombreCorto(nombre){
+  const txt = String(nombre || '').trim();
+  if(!txt) return txt;
+
+  // Formato de acta: "APELLIDO1 APELLIDO2, Nombre"
+  if(txt.includes(',')){
+    const [apellidos, nombrePila] = txt.split(',');
+    const partes = apellidos.trim().split(/\s+/).filter(Boolean);
+    if(partes.length < 2) return txt;
+    const primero = partes.slice(0, -1).join(' ');
+    const inicial = partes[partes.length - 1].charAt(0).toUpperCase();
+    return `${primero} ${inicial}.,${nombrePila}`;
+  }
+
+  // Formato "Nombre Apellido1 Apellido2"
+  const partes = txt.split(/\s+/).filter(Boolean);
+  if(partes.length < 3) return txt;
+  return partes.map((p, i) => (i < partes.length - 2 ? p : p.charAt(0).toUpperCase() + '.')).join(' ');
+}
+
 function fechaISO(txt){
   const s = String(txt || '').trim();
 
@@ -2379,7 +2401,7 @@ function renderVistaNadadoresClub(soloLista){
   }
 
   const tarjetas = lista.map(a => {
-    const nombre = esc(a.lastname ? `${a.lastname}, ${a.firstname}` : (a.fullname || '—'));
+    const nombre = esc(nombreCorto(a.lastname ? `${a.lastname}, ${a.firstname}` : (a.fullname || '—')));
     return `<div class="card" style="margin-bottom:10px;padding:12px 13px;">
       <div style="display:flex;align-items:center;gap:8px;cursor:pointer;" onclick="abrirPerfilNadadorLive('${escJs(a.id)}')">
         <div style="flex:1;">
@@ -2675,7 +2697,7 @@ async function renderVistaResultados(){
 
 function renderResultRow(r,ev,i,etiqueta){
   const atleta=liveAtletasData[r.athleteid]||liveAtletasData[r.uniqueid]||{};
-  const nombre=esc(r.nametext||(atleta.lastname?`${atleta.lastname}, ${atleta.firstname}`:'—'));
+  const nombre=esc(nombreCorto(r.nametext||(atleta.lastname?`${atleta.lastname}, ${atleta.firstname}`:'—')));
   const club=esc(r.clubname||atleta.club||'');
 
   const swimRaw=String(r.swimtime||r.time||'').replace(',','.');
@@ -6400,7 +6422,7 @@ async function renderLiga(){
       <div style="width:26px;flex-shrink:0;text-align:center;font-family:'Bebas Neue',sans-serif;font-size:19px;color:${posición};">${i + 1}</div>
       <div style="flex:1;min-width:0;">
         <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
-          <div style="font-weight:${mio ? '700' : '600'};font-size:21px;color:${mio ? 'var(--agua-light)' : 'inherit'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.nadador)}</div>
+          <div style="font-weight:${mio ? '700' : '600'};font-size:21px;color:${mio ? 'var(--agua-light)' : 'inherit'};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(nombreCorto(r.nadador))}</div>
           <div style="font-family:'Bebas Neue',sans-serif;font-size:23px;letter-spacing:.5px;color:var(--agua-light);flex-shrink:0;">${esc(r.tiempo)}</div>
         </div>
         <div style="font-size:19px;color:#5a6b7d;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.club)}${cat ? ' · ' + esc(cat) : ''}</div>
