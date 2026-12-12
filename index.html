@@ -3019,7 +3019,7 @@ async function importarRFEN(){
     if(!ins.length){
       status.style.background='rgba(255,214,10,.15)';
       status.style.color='#8a6d00';
-      status.textContent=`No hay marcas nuevas que contar para esta temporada (${fueraTemporada} de otras temporadas, ${repetidas} repetidas, ${sinDatos} sin datos).`;
+      status.textContent=`No hay marcas nuevas que contar para esta temporada (${fueraTemporada} anteriores al ${fechaTexto(inicioVentanaMarcas())}, ${repetidas} repetidas, ${sinDatos} sin datos).`;
       btn.disabled=false;
       btn.textContent='🔍 Buscar e importar mis marcas';
       return;
@@ -3041,7 +3041,7 @@ async function importarRFEN(){
     status.style.background='rgba(6,214,160,.12)';
     status.style.color='var(--verde)';
     status.textContent=`✅ ${ins.length} importadas · ${conMin} con mínima`
-      + (fueraTemporada ? ` · ${fueraTemporada} de otras temporadas` : '')
+      + (fueraTemporada ? ` · ${fueraTemporada} anteriores al ${fechaTexto(inicioVentanaMarcas())}` : '')
       + (repetidas ? ` · ${repetidas} repetidas` : '');
     btn.textContent='✅ Importado';
 
