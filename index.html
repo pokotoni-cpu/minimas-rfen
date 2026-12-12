@@ -6226,7 +6226,9 @@ async function renderLiga(){
   const anios = [...new Set(
     LIGA.filas
       .filter(r => r.estilo === estilo && String(r.distancia) === String(dist) && r.sexo === sexo && r.anio_nac)
-      .map(r => String(r.anio_nac))
+      // Años imposibles que quedaron de importaciones antiguas (2099, 2093...)
+    .filter(r => Number(r.anio_nac) >= 2000 && Number(r.anio_nac) <= 2030)
+    .map(r => String(r.anio_nac))
   )].sort((x, y) => y.localeCompare(x));
 
   if(selAnio.dataset.opciones !== anios.join(';')){
