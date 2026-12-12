@@ -6910,126 +6910,32 @@ function agruparCompeticionesRfen(lista){
   return [...mapa.values()].sort((a, b) => a.fecha_inicio.localeCompare(b.fecha_inicio));
 }
 
-// La temporada va de octubre a septiembre
-function mesesTemporadaRfen(){
+// La temporada va de octubre a septiembre. Con el filtro por disciplina, la
+// RFEN devuelve el curso entero en una sola página: una petición en vez de 12.
+function rangoTemporadaRfen(){
   const hoy = new Date();
   const inicio = hoy.getMonth() + 1 >= 10 ? hoy.getFullYear() : hoy.getFullYear() - 1;
-  const meses = [];
-
-  for(let i = 0; i < 12; i++){
-    const mes = ((9 + i) % 12) + 1;
-    const anio = (9 + i) >= 12 ? inicio + 1 : inicio;
-    const ultimo = new Date(anio, mes, 0).getDate();
-    const dd = (d) => String(d).padStart(2, '0');
-    meses.push({
-      etiqueta: `${dd(mes)}/${anio}`,
-      desde: `01-${dd(mes)}-${anio}`,
-      hasta: `${dd(ultimo)}-${dd(mes)}-${anio}`
-    });
-  }
-
-  return { meses, temporada: `${inicio}/${inicio + 1}` };
-}
-
-async function descargarCalendarioRfen(onProgreso){
-  const { meses, temporada } = mesesTemporadaRfen();
-  const todas = [];
-  const errores = [];
-
-  for(let i = 0; i < meses.length; i++){
-    const m = meses[i];
-    if(onProgreso) onProgreso(i, meses.length, m.etiqueta);
-    try{
-      const url = `https://rfen.es/especialidades/natacion/calendario/?_from_date=${m.desde}&_to_date=${m.hasta}`;
-      const r = await fetch('/api/actas?url=' + encodeURIComponent(url));
-      if(!r.ok) throw new Error('HTTP ' + r.status);
-      const delMes = parsearListaRfen(await r.text());
-      if(!delMes.length) errores.push(`${m.etiqueta}: sin datos`);
-      todas.push(...delMes);
-    }catch(e){
-      errores.push(`${m.etiqueta}: ${e.message}`);
-    }
-  }
-
-  return { competiciones: agruparCompeticionesRfen(todas), errores, temporada };
-}
-
-
-// De la primera página de una normativa: nombre, lugar y piscina
-function leerCabeceraNormativa(lineas){
-  const texto = (lineas || []).join(' ').replace(/\s+/g, ' ');
-
-  const lugar = (texto.match(/LUGAR\s*:?\s*([A-Za-zÁÉÍÓÚÜÑáéíóúüñ'\-\s.]{3,40})/i) || [])[1] || '';
-  const piscina = (texto.match(/PISCINA\s*:?\s*([^]{0,90}?)(?:\d\s*\.|EDADES)/i) || [])[1] || '';
-  const nombre = (texto.match(/((?:[A-Z0-9]{1,4}\s+)?(?:CAMPEONATO|COPA) DE ESPAÑA[^]{0,90}?)(?:\s+Temporada|\s+\d\.)/) || [])[1] || '';
-
-  const limpio = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-
-  // "Por determinar" no es una sede
-  const esReal = (s) => !!s && !/por determinar/i.test(s);
-
   return {
-    nombre: limpio(nombre).slice(0, 120),
-    lugar: esReal(lugar) ? limpio(lugar).replace(/\s+$/, '') : '',
-    piscina: esReal(piscina) ? limpio(piscina).replace(/[,;\s]+$/, '') : ''
+    desde: `01-10-${inicio}`,
+    hasta: `30-09-${inicio + 1}`,
+    temporada: `${inicio}/${inicio + 1}`
   };
 }
 
-// Del HTML de la página de normativas, los PDFs
-function enlacesNormativas(html){
-  return [...new Set([...String(html || '').matchAll(/href="([^"]+\.pdf[^"]*)"/gi)]
-    .map(m => m[1])
-    .filter(u => /rfen\.es/.test(u)))];
-}
+async function descargarCalendarioRfen(onProgreso){
+  const { desde, hasta, temporada } = rangoTemporadaRfen();
+  const errores = [];
 
-// Lee una normativa completa (PDF) y devuelve su cabecera
-async function leerNormativaCabecera(arrayBuffer){
-  const pdfjs = await cargarPdfJs();
-  const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
-  const lineas = [];
+  if(onProgreso) onProgreso(0, 1, temporada);
 
-  for(let n = 1; n <= Math.min(2, pdf.numPages); n++){
-    const pagina = await pdf.getPage(n);
-    const contenido = await pagina.getTextContent();
-    lineas.push(...contenido.items.filter(i => i.str).map(i => i.str));
-  }
+  const url = `https://rfen.es/calendario/?_from_date=${desde}&_to_date=${hasta}&_disciplines=natacion`;
+  const r = await fetch('/api/actas?url=' + encodeURIComponent(url));
+  if(!r.ok) throw new Error('HTTP ' + r.status);
 
-  return leerCabeceraNormativa(lineas);
-}
+  const todas = parsearListaRfen(await r.text());
+  if(!todas.length) errores.push('la página no devolvió competiciones');
 
-
-// Busca la normativa que corresponde a cada competición del calendario
-function emparejarNormativas(competiciones, normativas){
-  const palabras = (s) => String(s || '').toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9 ]/g, ' ')
-    .split(/\s+/)
-    .filter(w => w.length > 3 && !['copa', 'campeonato', 'espana', 'natacion', 'division'].includes(w));
-
-  const norm = normativas.filter(n => n.lugar || n.piscina);
-
-  competiciones.forEach(c => {
-    const mio = new Set(palabras(c.nombre));
-    let mejor = null, mejorPunto = 0;
-
-    norm.forEach(n => {
-      const suyos = new Set(palabras(n.nombre));
-      let comunes = 0;
-      mio.forEach(w => { if(suyos.has(w)) comunes++; });
-      const union = new Set([...mio, ...suyos]).size;
-      const punto = union ? comunes / union : 0;
-      if(punto > mejorPunto){ mejorPunto = punto; mejor = n; }
-    });
-
-    if(mejor && mejorPunto >= 0.3){
-      // La ciudad del calendario manda. La normativa solo rellena lo que
-      // falta: si no, un emparejamiento flojo cambiaba Cadiz por otra sede.
-      if(!c.sede && mejor.lugar) c.sede = mejor.lugar;
-      if(!c.instalacion && mejor.piscina) c.instalacion = mejor.piscina;
-    }
-  });
-
-  return competiciones;
+  return { competiciones: agruparCompeticionesRfen(todas), errores, temporada };
 }
 
 // ── Importación desde Administración ──────────────────────────────────────
