@@ -844,7 +844,9 @@ function temporadaActual(){ return etiquetaTemporada(inicioTemporadaDe(new Date(
 // la temporada (las marcas de ese enero ya cuentan) hasta el 30 de septiembre.
 function inicioVentanaMarcas(fecha){
   const base = fecha ? new Date(fecha) : new Date();
-  return new Date(inicioTemporadaDe(base), 0, 1, 0, 0, 0);
+  // La temporada 2026/2027 empieza el 1 de octubre de 2026, pero valen las
+  // marcas desde el 1 de octubre del año anterior: 01/10/2025.
+  return new Date(inicioTemporadaDe(base) - 1, 9, 1, 0, 0, 0);
 }
 
 // dd/mm/aaaa
@@ -6627,7 +6629,9 @@ async function publicarNormativasRfen(){
   if(!RFEN_PENDIENTE || !RFEN_PENDIENTE.length){ if(estado) estado.textContent = 'Nada que publicar.'; return; }
 
   const temporada = ADMIN.temporada;
-  const desde = `${inicioTemporadaDe(new Date())}-01-01`;
+  // Vigencia: de octubre del año anterior a septiembre del siguiente,
+  // igual que la ventana de marcas.
+  const desde = `${inicioTemporadaDe(new Date()) - 1}-10-01`;
   const hasta = `${inicioTemporadaDe(new Date()) + 1}-09-30`;
 
   // Varias normativas traen la misma prueba (Absoluto Open y Trials, por
