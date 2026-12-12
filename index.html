@@ -1363,6 +1363,7 @@ function prepararMarcasRFEN(marcasRFEN, existentes, perfil, fechaRef){
   const vistos = new Set();
   const ins = [];
   let fueraTemporada = 0, repetidas = 0, sinDatos = 0;
+  const ejemplos = [];
 
   (marcasRFEN || []).forEach(m => {
     if(!m || !m.estilo || !m.distancia || !m.resultado){ sinDatos++; return; }
@@ -1377,7 +1378,11 @@ function prepararMarcasRFEN(marcasRFEN, existentes, perfil, fechaRef){
 
     const fISO = fechaISO(m.fecha);
     const fMarca = fISO ? new Date(fISO + 'T12:00:00') : null;
-    if(!fMarca || isNaN(fMarca.getTime()) || fMarca < desde || fMarca > hoy){ fueraTemporada++; return; }
+    if(!fMarca || isNaN(fMarca.getTime()) || fMarca < desde || fMarca > hoy){
+      fueraTemporada++;
+      if(ejemplos.length < 5) ejemplos.push(String(m.fecha) + (fMarca && !isNaN(fMarca.getTime()) ? ' (' + fMarca.toISOString().slice(0, 10) + ')' : ' (sin leer)'));
+      return;
+    }
 
     const distancia = parseInt(m.distancia) || 0;
     const piscina = parseInt(m.piscina) || 25;
@@ -1415,7 +1420,7 @@ function prepararMarcasRFEN(marcasRFEN, existentes, perfil, fechaRef){
     ins.push(fila);
   });
 
-  return { ins, fueraTemporada, repetidas, sinDatos, desde, hoy };
+  return { ins, fueraTemporada, repetidas, sinDatos, desde, hoy, ejemplos };
 }
 
 // Selectores de año que antes estaban escritos a mano en el HTML
@@ -1497,7 +1502,7 @@ function marcaHtml(m,mostrarNombre=false,pos=null){
 
   const acciones = mostrarNombre ? '' : `<div style="display:flex;flex-shrink:0;">
       <button onclick="event.stopPropagation();compartirMarca('${escJs(m.id)}')" style="background:none;border:none;color:#c3cedb;font-size:21px;cursor:pointer;padding:2px 4px;" title="Compartir">📤</button>
-      <button onclick="event.stopPropagation();borrarMarca('${escJs(m.id)}')" style="background:none;border:none;color:#c3cedb;font-size:21px;cursor:pointer;padding:2px 4px;" title="Borrar">🗑️</button>
+      <button onclick="event.stopPropagation();borrarMarca('${escJs(m.id)}',this)" style="background:none;border:none;color:#c3cedb;font-size:21px;cursor:pointer;padding:2px 4px;" title="Borrar">🗑️</button>
     </div>`;
 
   const cabecera = mostrarNombre
@@ -2944,10 +2949,18 @@ function volverCompeticiones(){
   liveCompeticionActual=null;
 }
 
-async function borrarMarca(id){
+async function borrarMarca(id, el){
   if(!confirm('¿Seguro que quieres borrar esta marca?'))return;
   const{error}=await sb.from('marcas').delete().eq('id',id);
   if(error){showToast('Error al borrar',true);return;}
+
+  // La tarjeta desaparece en el acto: el repintado tarda y la lista puede
+  // estar oculta en esta pantalla, así que se quita el elemento directamente.
+  if(el){
+    const tarjeta = el.closest('.card') || el.parentElement;
+    if(tarjeta) tarjeta.remove();
+  }
+
   showToast('Marca borrada');
   await cargarMisMarcase();
 }
@@ -3032,7 +3045,7 @@ async function importarRFEN(){
 
     // Solo entran las que cuentan para la temporada (desde el 1 de enero del
     // año de inicio hasta hoy) y que no tengamos ya guardadas.
-    const { ins, fueraTemporada, repetidas, sinDatos } = prepararMarcasRFEN(marcasRFEN, misMarcase, usuario);
+    const { ins, fueraTemporada, repetidas, sinDatos, ejemplos } = prepararMarcasRFEN(marcasRFEN, misMarcase, usuario);
     ins.forEach(x => { x.user_id = sesion.user.id; });
 
     if(!ins.length){
