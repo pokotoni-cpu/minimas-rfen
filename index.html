@@ -7028,24 +7028,10 @@ async function importarCalendarioRfen(){
       return;
     }
 
-    // Las sedes vienen en las normativas (LUGAR y PISCINA), no en el calendario
-    if(estado) estado.textContent = '⏳ Leyendo las normativas para sacar las piscinas…';
-    try{
-      const r = await fetch('/api/actas?url=' + encodeURIComponent('https://rfen.es/especialidades/natacion/section/normativas-natacion-26-27'));
-      const pdfs = enlacesNormativas(await r.text());
-      const normativas = [];
-
-      for(const u of pdfs.slice(0, 24)){
-        try{
-          const rp = await fetch('/api/actas?url=' + encodeURIComponent(u));
-          if(!rp.ok) continue;
-          const cab = await leerNormativaCabecera(await rp.arrayBuffer());
-          if(cab.lugar || cab.piscina) normativas.push(cab);
-        }catch(e){}
-      }
-
-      emparejarNormativas(competiciones, normativas);
-    }catch(e){ /* sin normativas se importan igual, sin sede */ }
+    // La ciudad viene del calendario y es fiable. La piscina intentábamos
+    // sacarla de las normativas, pero su nombre se parece demasiado entre
+    // campeonatos ("Absoluto Open P50", "Junior P50") y acababa poniendo la
+    // piscina de otro. Mejor solo la ciudad que un dato equivocado.
 
     const hoyISO = new Date().toISOString().slice(0, 10);
     const futuras = competiciones.filter(c => c.fecha_fin >= hoyISO);
@@ -7067,7 +7053,7 @@ async function importarCalendarioRfen(){
       ambito: 'nacional',
       territorio: 'ESP',
       sede: c.sede ? c.sede.slice(0, 80) : null,
-      instalacion: c.instalacion ? String(c.instalacion).slice(0, 120) : null,
+      instalacion: null,
       fecha_inicio: c.fecha_inicio,
       fecha_fin: c.fecha_fin,
       enlace: c.enlace ? c.enlace.slice(0, 300) : null
