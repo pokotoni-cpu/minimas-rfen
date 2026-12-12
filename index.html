@@ -6182,7 +6182,13 @@ async function cargarLiga(forzar){
     // Se normalizan estilo y distancia al cargar: un "Braza " con espacio o
     // un "50" como texto partían la misma prueba en dos entradas del filtro.
     const normEstilo = (e) => {
-      const s = String(e || '').trim().toLowerCase();
+      // Algunas actas escriben "Braza," y otras "Braza": la coma final partía
+      // la misma prueba en dos entradas del filtro.
+      const s = String(e || '')
+        .replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
       return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
     };
 
