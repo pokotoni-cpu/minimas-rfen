@@ -7022,8 +7022,10 @@ function emparejarNormativas(competiciones, normativas){
     });
 
     if(mejor && mejorPunto >= 0.3){
-      if(mejor.lugar) c.sede = mejor.lugar;
-      if(mejor.piscina) c.instalacion = mejor.piscina;
+      // La ciudad del calendario manda. La normativa solo rellena lo que
+      // falta: si no, un emparejamiento flojo cambiaba Cadiz por otra sede.
+      if(!c.sede && mejor.lugar) c.sede = mejor.lugar;
+      if(!c.instalacion && mejor.piscina) c.instalacion = mejor.piscina;
     }
   });
 
