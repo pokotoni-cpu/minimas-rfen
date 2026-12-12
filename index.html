@@ -6938,6 +6938,79 @@ async function descargarCalendarioRfen(onProgreso){
   return { competiciones: agruparCompeticionesRfen(todas), errores, temporada };
 }
 
+// ── Piscinas desde las normativas ─────────────────────────────────────────
+// El calendario da la ciudad; la piscina exacta está en la normativa, en los
+// campos LUGAR / PISCINA.
+
+function leerCabeceraNormativa(lineas){
+  const texto = (lineas || []).join(' ').replace(/\s+/g, ' ');
+
+  const lugar = (texto.match(/LUGAR\s*:?\s*([^]{0,70}?)(?=\s*(?:PISCINA|Piscina|\d\s*\.))/i) || [])[1] || '';
+  const piscina = (texto.match(/PISCINA\s*:?\s*([^]{0,110}?)(?=\s*(?:\d\s*\.|EDADES|FECHAS|PROGRAMA))/i) || [])[1] || '';
+  const nombre = (texto.match(/((?:[A-Z0-9]{1,4}\s+)?(?:CAMPEONATO|COPA) DE ESPAÑA[^]{0,90}?)(?=\s+Temporada|\s+\d\s*\.)/) || [])[1] || '';
+
+  const limpio = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const esReal = (s) => !!s && !/por determinar/i.test(s);
+
+  return {
+    nombre: limpio(nombre).slice(0, 120),
+    lugar: esReal(lugar) ? limpio(lugar) : '',
+    piscina: esReal(piscina) ? limpio(piscina).replace(/[,;\s]+$/, '') : ''
+  };
+}
+
+function enlacesNormativas(html){
+  return [...new Set([...String(html || '').matchAll(/href="([^"]+\.pdf[^"]*)"/gi)]
+    .map(m => m[1])
+    .filter(u => /rfen\.es/.test(u)))];
+}
+
+async function leerNormativaCabecera(arrayBuffer){
+  const pdfjs = await cargarPdfJs();
+  const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+  const lineas = [];
+
+  for(let n = 1; n <= Math.min(2, pdf.numPages); n++){
+    const pagina = await pdf.getPage(n);
+    const contenido = await pagina.getTextContent();
+    lineas.push(...contenido.items.filter(i => i.str).map(i => i.str));
+  }
+
+  return leerCabeceraNormativa(lineas);
+}
+
+// Empareja por nombre y solo rellena lo que el calendario no trae
+function emparejarNormativas(competiciones, normativas){
+  const palabras = (s) => String(s || '').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 3 && !['copa', 'campeonato', 'espana', 'natacion', 'division'].includes(w));
+
+  const utiles = normativas.filter(n => n.lugar || n.piscina);
+
+  competiciones.forEach(c => {
+    const mio = new Set(palabras(c.nombre));
+    let mejor = null, mejorPunto = 0;
+
+    utiles.forEach(n => {
+      const suyos = new Set(palabras(n.nombre));
+      let comunes = 0;
+      mio.forEach(w => { if(suyos.has(w)) comunes++; });
+      const union = new Set([...mio, ...suyos]).size;
+      const punto = union ? comunes / union : 0;
+      if(punto > mejorPunto){ mejorPunto = punto; mejor = n; }
+    });
+
+    if(mejor && mejorPunto >= 0.3){
+      if(!c.sede && mejor.lugar) c.sede = mejor.lugar;
+      if(!c.instalacion && mejor.piscina) c.instalacion = mejor.piscina;
+    }
+  });
+
+  return competiciones;
+}
+
 // ── Importación desde Administración ──────────────────────────────────────
 async function importarCalendarioRfen(){
   const estado = document.getElementById('admRfenEstado');
