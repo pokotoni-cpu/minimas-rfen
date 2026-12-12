@@ -150,6 +150,10 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
 #screenMarcas #misMarcasOrden{display:none!important;}
 #screenMarcas .form-grid{display:none!important;}
 #btnRegistrar{display:none!important;}
+#screenAdmin.active{display:flex;flex-direction:column;}
+#screenAdmin.active > :first-child{order:0;}
+#screenAdmin.active > details{order:1;}
+#screenAdmin.active > *:not(details):not(:first-child){order:2;}
 
 /* UTILS */
 .empty-state{text-align:center;padding:40px 20px;color:rgba(90,107,125,.6);}
