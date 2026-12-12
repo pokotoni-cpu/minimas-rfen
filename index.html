@@ -5540,7 +5540,10 @@ function agruparPorPrueba(marcas){
     return a.distancia - b.distancia;
   });
   lista.forEach(g => {
-    g.marcas.sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+    // Solo la mejor marca de cada prueba (la historica): acumular todas las
+    // temporadas hacia que la lista fuera ilegible.
+    g.marcas.sort((a, b) => Number(a.tiempo_seg || 9e9) - Number(b.tiempo_seg || 9e9));
+    if(g.marcas.length > 1) g.marcas = [g.marcas[0]];
   });
   return lista;
 }
