@@ -644,6 +644,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
         <div id="listaConMinima"><div class="loading"><span class="spinner"></span>Cargando...</div></div>
       </div>
       <div style="margin-top:14px;">
+        <button style="width:100%;margin-top:10px;padding:12px;background:rgba(26,26,46,.06);border:1px solid var(--card-border);border-radius:12px;color:#5a6b7d;font-size:21px;cursor:pointer;" onclick="borrarMiCuenta()">🗑 Borrar mi cuenta y mis datos</button>
       <div id="adminAcceso" style="display:none;margin-bottom:10px;">
         <button class="btn-primary" onclick="showScreen('Admin')">⚙️ Administrar mínimas</button>
       </div>
@@ -1706,6 +1707,31 @@ function showScreen(name){
 }
 
 // -- MIS MARCAS (nadador) ---------------------------------
+async function borrarMiCuenta(){
+  const texto = confirm(
+    'Se van a borrar TODOS tus datos: tu perfil y todas tus marcas.\n\n' +
+    'Esta acción no se puede deshacer.\n\n¿Seguro que quieres continuar?'
+  );
+  if(!texto) return;
+
+  const segunda = prompt('Escribe BORRAR para confirmar');
+  if(String(segunda || '').trim().toUpperCase() !== 'BORRAR'){
+    showToast('No se ha borrado nada');
+    return;
+  }
+
+  try{
+    const { error } = await sb.rpc('borrar_mi_cuenta');
+    if(error) throw error;
+
+    showToast('Tus datos se han borrado');
+    try { await sb.auth.signOut(); } catch(e){}
+    setTimeout(() => location.reload(), 1200);
+  }catch(e){
+    showToast('Error al borrar: ' + e.message, true);
+  }
+}
+
 async function cargarMisMarcase(){
   if(sesion?.user?.id==='demo'){renderMarcas();return;}
   const{data}=await sb.from('marcas').select('*').eq('user_id',sesion.user.id).order('fecha',{ascending:false});
