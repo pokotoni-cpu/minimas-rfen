@@ -1638,6 +1638,16 @@ async function doRegistro(){
     {ignoreDuplicates:true}
   );
   if(errPerfil){err.textContent='Cuenta creada, pero no se guardó el perfil: '+errPerfil.message;err.style.display='block';return;}
+  // Con la confirmación por correo activada, signUp NO devuelve sesión: hay
+  // que pulsar el enlace del correo antes de poder entrar.
+  if(!data.session){
+    err.style.color = 'var(--verde)';
+    err.textContent = 'Cuenta creada. Te hemos enviado un correo: pulsa el enlace para confirmarla y después entra.';
+    err.style.display = 'block';
+    setAuthTab('login', document.querySelector('.auth-tab'));
+    return;
+  }
+
   showToast('Cuenta creada. Ahora entra con tu email y contrasena.');
   setAuthTab('login',document.querySelector('.auth-tab'));
 }
