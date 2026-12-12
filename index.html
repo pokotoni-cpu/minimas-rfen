@@ -5947,7 +5947,14 @@ async function sincronizarLiga(soloFallidas){
           fuente: acta.url
         });
         const limpios = deduplicarResultados(resultados);
-        if(!limpios.length){ fallos++; continue; }
+        if(!limpios.length){
+          // Se descargó bien pero no se reconoció ningún resultado: hay que
+          // decirlo con nombre y apellidos, no contarlo en silencio.
+          fallos++;
+          ACTAS_FALLIDAS.push({ url: acta.url, nombre: nombreArchivo(acta.url), error: 'descargada, pero sin resultados reconocibles — súbela a mano' });
+          detalleFallos.push(nombreArchivo(acta.url) + ' → sin resultados reconocibles');
+          continue;
+        }
 
         for(let i = 0; i < limpios.length; i += 250){
           const lote = limpios.slice(i, i + 250);
