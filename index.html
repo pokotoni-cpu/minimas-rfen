@@ -6179,7 +6179,18 @@ async function cargarLiga(forzar){
       if(lote.length < 1000) break;
       desde += 1000;
     }
-    LIGA.filas = todas;
+    // Se normalizan estilo y distancia al cargar: un "Braza " con espacio o
+    // un "50" como texto partían la misma prueba en dos entradas del filtro.
+    const normEstilo = (e) => {
+      const s = String(e || '').trim().toLowerCase();
+      return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+    };
+
+    LIGA.filas = todas.map(r => ({
+      ...r,
+      estilo: normEstilo(r.estilo),
+      distancia: parseInt(r.distancia) || 0
+    }));
     LIGA.cargada = true;
     LIGA.error = null;
   }catch(e){
