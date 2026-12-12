@@ -6231,11 +6231,19 @@ async function renderLiga(){
     .map(r => String(r.anio_nac))
   )].sort((x, y) => y.localeCompare(x));
 
+  // Absoluto es una categoría, no un año: en esta temporada va de 2006 en
+  // adelante, así que todos esos años se agrupan en una sola opción.
+  const anioAbsoluto = (typeof inicioTemporada === 'function' ? inicioTemporada() : new Date().getFullYear()) - 20;
+  const hayAbsolutos = anios.some(y => Number(y) <= anioAbsoluto);
+  const aniosSueltos = anios.filter(y => Number(y) > anioAbsoluto);
+
   if(selAnio.dataset.opciones !== anios.join(';')){
     const elegida = selAnio.value;
     selAnio.innerHTML = '<option value="">Todos los años</option>' +
-      anios.map(y => `<option value="${y}">${y} (${getCatLabel(y)})</option>`).join('');
-    if(anios.includes(elegida)) selAnio.value = elegida;
+      (hayAbsolutos ? '<option value="ABS">Absoluto</option>' : '') +
+      aniosSueltos.map(y => `<option value="${y}">${y} (${getCatLabel(y)})</option>`).join('');
+    if(anios.includes(elegida) || elegida === 'ABS') selAnio.value = elegida;
+    else selAnio.value = '';
     selAnio.dataset.opciones = anios.join(';');
   }
 
@@ -6245,7 +6253,8 @@ async function renderLiga(){
     r.estilo === estilo &&
     String(r.distancia) === String(dist) &&
     r.sexo === sexo &&
-    (!anio || String(r.anio_nac) === anio)
+    (!anio
+      || (anio === 'ABS' ? (r.anio_nac && Number(r.anio_nac) <= anioAbsoluto) : String(r.anio_nac) === anio))
   );
 
   const clasificacion = mejoresPorNadador(filtradas);
