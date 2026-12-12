@@ -5640,7 +5640,9 @@ function parsearLineasActa(lineas, meta){
       edad_max: bloqueEdad ? bloqueEdad[1] : (prueba.edad_max ?? null),
       puesto,
       nadador,
-      anio_nac: 2000 + anio,
+      // Solo un año de nacimiento plausible. Un 99 capturado por error daba
+      // 2099 en el desplegable; mejor sin año que con uno inventado.
+      anio_nac: (anio >= 5 && anio <= 30) ? 2000 + anio : null,
       club,
       tiempo,
       tiempo_seg: seg,
