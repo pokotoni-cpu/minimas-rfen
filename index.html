@@ -264,7 +264,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
       <div class="input-group" style="margin-top:4px;">
         <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:19px;color:#3d4a58;text-transform:none;letter-spacing:0;line-height:1.4;">
           <input type="checkbox" id="rConsentimiento" style="margin-top:2px;flex-shrink:0;">
-          Acepto que mi nombre y marcas aparezcan en el ranking visible para otros usuarios de la app
+          He leído y acepto la <a href="/privacidad.html" target="_blank" rel="noopener" style="color:var(--agua-light);text-decoration:underline;">política de privacidad</a>. Soy mayor de edad y, si doy de alta a un nadador menor, soy su padre, madre o tutor legal
         </label>
       </div>
       <div class="auth-error" id="registroError"></div>
@@ -1597,6 +1597,11 @@ async function doRegistro(){
   const consentimiento=document.getElementById('rConsentimiento').checked;
   const comunidad=document.getElementById('rComunidad').value;
   const territorio=codigoTerritorio(comunidad)||territorioDeClub(club);
+  if(!consentimiento){
+    err.textContent='Tienes que aceptar la política de privacidad para crear la cuenta';
+    err.style.display='block';
+    return;
+  }
   const{data,error}=await sb.auth.signUp({
     email,
     password:pass,
@@ -1606,7 +1611,8 @@ async function doRegistro(){
   });
   if(error){err.textContent=error.message;err.style.display='block';return;}
   const{error:errPerfil}=await sb.from('perfiles').upsert(
-    {id:data.user.id,nombre,club,ano,sexo,rol,email,consentimiento,territorio},
+    {id:data.user.id,nombre,club,ano,sexo,rol,email,consentimiento,territorio,
+     consentimiento_en:new Date().toISOString(),consentimiento_version:'2026-12'},
     {ignoreDuplicates:true}
   );
   if(errPerfil){err.textContent='Cuenta creada, pero no se guardó el perfil: '+errPerfil.message;err.style.display='block';return;}
