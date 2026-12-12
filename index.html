@@ -5929,6 +5929,22 @@ async function sincronizarLiga(soloFallidas){
         const r = await descargarDeFncv(acta.url);
         const bytes = await r.arrayBuffer();
 
+        // Antes de nada, comprobar que lo descargado es un PDF de verdad.
+        // Un enlace roto devuelve una página de error pequeña, y antes se
+        // confundía con "acta vacía", con un nombre que no existía.
+        const firma = new TextDecoder().decode(new Uint8Array(bytes).slice(0, 5));
+
+        if(!firma.startsWith('%PDF')){
+          fallos++;
+          ACTAS_FALLIDAS.push({
+            url: acta.url,
+            nombre: nombreArchivo(acta.url),
+            error: 'el enlace de la FNCV ya no devuelve un PDF (archivo movido o renombrado)'
+          });
+          detalleFallos.push(nombreArchivo(acta.url) + ' → el enlace no es un PDF');
+          continue;
+        }
+
         // La FNCV a veces publica el enlace con el PDF vacío: no es un fallo
         // nuestro y no se arregla reintentando, así que se avisa aparte.
         if(bytes.byteLength < 2000){
