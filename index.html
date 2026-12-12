@@ -1303,10 +1303,19 @@ function temporadaDeTexto(txt){
   return temporadaActual();
 }
 function fechaISO(txt){
-  const s = String(txt || '');
-  const es = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
-  if(es) return `${es[3]}-${es[2].padStart(2,'0')}-${es[1].padStart(2,'0')}`;
+  const s = String(txt || '').trim();
+
+  // dd/mm/aaaa y también dd/mm/aa, dd-mm-aa, dd.mm.aaaa...
+  const es = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(es){
+    const anio = es[3].length === 2 ? 2000 + parseInt(es[3]) : parseInt(es[3]);
+    if(anio < 2000 || anio > 2100) return null;
+    return `${anio}-${es[2].padStart(2,'0')}-${es[1].padStart(2,'0')}`;
+  }
+
+  // aaaa-mm-dd, con o sin hora
   if(/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+
   return null;
 }
 
