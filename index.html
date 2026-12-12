@@ -5539,11 +5539,22 @@ function agruparPorPrueba(marcas){
     if(ea !== eb) return (ea < 0 ? 99 : ea) - (eb < 0 ? 99 : eb);
     return a.distancia - b.distancia;
   });
+  const mejorDe = (lista) => lista.reduce((a, b) =>
+    (Number(a.tiempo_seg || 9e9) <= Number(b.tiempo_seg || 9e9) ? a : b));
+
   lista.forEach(g => {
-    // Solo la mejor marca de cada prueba (la historica): acumular todas las
-    // temporadas hacia que la lista fuera ilegible.
-    g.marcas.sort((a, b) => Number(a.tiempo_seg || 9e9) - Number(b.tiempo_seg || 9e9));
-    if(g.marcas.length > 1) g.marcas = [g.marcas[0]];
+    // Se muestran como mucho dos: la mejor histórica y, si es otra distinta,
+    // la mejor de la temporada en curso.
+    const historica = mejorDe(g.marcas);
+    const temp = (typeof temporadaActual === 'function') ? temporadaActual() : null;
+    const deTemporada = temp ? g.marcas.filter(m => String(m.temporada) === String(temp)) : [];
+    const actual = deTemporada.length ? mejorDe(deTemporada) : null;
+
+    const salida = [historica];
+    if(actual && String(actual.id || actual.fecha) !== String(historica.id || historica.fecha)){
+      salida.push(actual);
+    }
+    g.marcas = salida;
   });
   return lista;
 }
