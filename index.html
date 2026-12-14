@@ -1637,12 +1637,17 @@ async function doRegistro(){
     }
   });
   if(error){err.textContent=error.message;err.style.display='block';return;}
+  // Con la confirmación por correo activada NO hay sesión todavía, así que
+  // la escritura del perfil la hace un disparador de Supabase (19-confirmar-email.sql).
+  // Desde el navegador solo se intenta cuando ya hay sesión.
+  if(data.session){
   const{error:errPerfil}=await sb.from('perfiles').upsert(
     {id:data.user.id,nombre,club,ano,sexo,rol,email,consentimiento,territorio,
      consentimiento_en:new Date().toISOString(),consentimiento_version:'2026-12'},
     {ignoreDuplicates:true}
   );
   if(errPerfil){err.textContent='Cuenta creada, pero no se guardó el perfil: '+errPerfil.message;err.style.display='block';return;}
+  }
   // Con la confirmación por correo activada, signUp NO devuelve sesión: hay
   // que pulsar el enlace del correo antes de poder entrar.
   if(!data.session){
