@@ -5495,7 +5495,11 @@ function buscarCompeticionLive(nombre, iso, competiciones, sede){
       return palabras.some(w => distancia(w, clave) <= 1);
     };
 
-    return lista.find(c => fechaEnLive(c, iso) && parece(c.name, sede)) || null;
+    const porSede = lista.find(c => fechaEnLive(c, iso) && parece(c.name, sede));
+    if (porSede) return porSede;
+
+    // La sede no aparece en el nombre (pasa en campeonatos nacionales, donde
+    // el live no lleva la ciudad). Se sigue por el nombre de la competición.
   }
 
   const mio = new Set(tokensLive(nombre));
