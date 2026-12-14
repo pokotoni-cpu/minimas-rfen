@@ -201,7 +201,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
 <div id="authScreen" style="position:relative;z-index:1;min-height:100vh;">
   <div class="auth-wrap">
     <div class="auth-icon">🏊</div>
-    <div class="auth-title">MÍNIMAS<br><span id="authTemporada" style="color:var(--amarillo)">RFEN 26</span></div>
+    <div class="auth-title">MÍNIMAS<br><span id="authTemporada" style="color:var(--amarillo)">RFEN</span></div>
     <div class="auth-sub" id="authSub">Campeonatos de España · Temporada 2025-2026</div>
     <div class="auth-tabs">
       <button class="auth-tab active" onclick="setAuthTab('login',this)">Entrar</button>
@@ -264,7 +264,9 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
       <div class="input-group" style="margin-top:4px;">
         <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:19px;color:#3d4a58;text-transform:none;letter-spacing:0;line-height:1.4;">
           <input type="checkbox" id="rConsentimiento" style="margin-top:2px;flex-shrink:0;">
-          He leído y acepto la <a href="/privacidad.html" target="_blank" rel="noopener" style="color:var(--agua-light);text-decoration:underline;">política de privacidad</a>. Soy mayor de edad y, si doy de alta a un nadador menor, soy su padre, madre o tutor legal
+          <span style="flex:1;min-width:0;line-height:1.45;">
+            He leído y acepto la <a href="/privacidad.html" target="_blank" rel="noopener" style="color:var(--agua-light);text-decoration:underline;">política de privacidad</a>. Soy mayor de edad y, si doy de alta a un nadador menor, soy su padre, madre o tutor legal.
+          </span>
         </label>
       </div>
       <div class="auth-error" id="registroError"></div>
@@ -1361,7 +1363,7 @@ function pintarTemporada(){
   const ini = inicioTemporadaDe(new Date());
   const temp = etiquetaTemporada(ini);
   const marca = document.getElementById('authTemporada');
-  if(marca) marca.textContent = `RFEN ${String(ini).slice(-2)}`;
+  if(marca) marca.textContent = 'RFEN'; // sin año: sirve para varias temporadas
   const sub = document.getElementById('authSub');
   if(sub) sub.textContent = `Campeonatos de España · Temporada ${temp}`;
   if(typeof document.title === 'string') document.title = `Mínimas Natación RFEN ${temp}`;
