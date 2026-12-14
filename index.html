@@ -5462,8 +5462,40 @@ function buscarCompeticionLive(nombre, iso, competiciones, sede){
   if(sede){
     const norm = (s) => String(s || '').toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-    const clave = norm(sede);
-    return lista.find(c => fechaEnLive(c, iso) && norm(c.name).includes(clave)) || null;
+
+    // El live y el calendario no siempre escriben igual la sede: la FNCV pone
+    // "Picassent" y swimrankings "Picasent". Se acepta una diferencia de una
+    // letra para no fallar por una errata.
+    const distancia = (a, b) => {
+      const m = a.length, n = b.length;
+      const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+      for (let j = 0; j <= n; j++) d[0][j] = j;
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          d[i][j] = Math.min(
+            d[i - 1][j] + 1,
+            d[i][j - 1] + 1,
+            d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+          );
+        }
+      }
+      return d[m][n];
+    };
+
+    const parece = (nombreMeet, laSede) => {
+      const clave = norm(laSede);
+      if (!clave) return false;
+      if (norm(nombreMeet).includes(clave)) return true;
+
+      // Se compara palabra a palabra del nombre del live
+      const palabras = String(nombreMeet || '').toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ').split(/\s+/).filter(w => w.length > 3);
+
+      return palabras.some(w => distancia(w, clave) <= 1);
+    };
+
+    return lista.find(c => fechaEnLive(c, iso) && parece(c.name, sede)) || null;
   }
 
   const mio = new Set(tokensLive(nombre));
