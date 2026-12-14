@@ -217,7 +217,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
     <div class="auth-form" id="formRegistro" style="display:none;">
       <div class="input-group"><label>Nombre completo</label><input type="text" class="input-field" id="rNombre" placeholder="Nombre y apellidos"></div>
       <div class="input-group"><label>Email</label><input type="email" class="input-field" id="rEmail" placeholder="tu@email.com"></div>
-      <div class="input-group"><label>Contraseña</label><input type="password" class="input-field" id="rPass" placeholder="Mínimo 6 caracteres"></div>
+      <div class="input-group"><label>Contraseña</label><input type="password" class="input-field" id="rPass" placeholder="Mínimo 8 caracteres"></div>
       <div class="input-group">
         <label>Comunidad</label>
         <select class="input-field" id="rComunidad" onchange="actualizarClubs()">
@@ -1620,7 +1620,7 @@ async function doRegistro(){
   const sexo=esE?'-':document.getElementById('rSexo').value;
   if(!nombre||!email||!pass||!club){err.textContent='Rellena todos los campos';err.style.display='block';return;}
   if(!esE&&(!ano||!sexo)){err.textContent='Selecciona año de nacimiento y sexo';err.style.display='block';return;}
-  if(pass.length<6){err.textContent='La contraseña debe tener al menos 6 caracteres';err.style.display='block';return;}
+  if(pass.length<8){err.textContent='La contraseña debe tener al menos 8 caracteres';err.style.display='block';return;}
   const consentimiento=document.getElementById('rConsentimiento').checked;
   const comunidad=document.getElementById('rComunidad').value;
   const territorio=codigoTerritorio(comunidad)||territorioDeClub(club);
@@ -3074,7 +3074,7 @@ async function importarRFEN(){
     const genero = sexo === 'Femenino' ? 'F' : 'M';
     const buscarRes = await fetch(`${BACKEND_URL}/api/rfen/buscar`, {
       method: 'POST',
-      headers: {'Content-Type':'application/json'},
+      headers: {'Content-Type':'application/json', ...(sesion?.access_token ? {Authorization:'Bearer '+sesion.access_token} : {})},
       body: JSON.stringify({nombre, apellidos, sexo: genero})
     });
     const buscarJson = await buscarRes.json();
@@ -3103,7 +3103,7 @@ async function importarRFEN(){
     // Paso 2: obtener historial
     const histRes = await fetch(`${BACKEND_URL}/api/rfen/historial`, {
       method: 'POST',
-      headers: {'Content-Type':'application/json'},
+      headers: {'Content-Type':'application/json', ...(sesion?.access_token ? {Authorization:'Bearer '+sesion.access_token} : {})},
       body: JSON.stringify({linkHistorial: nadador.linkHistorial})
     });
     const histJson = await histRes.json();
