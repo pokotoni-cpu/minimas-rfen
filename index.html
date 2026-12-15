@@ -2257,7 +2257,10 @@ function nadadoresDeClub(clubId, genero, atletas){
 // De [{ev, data}] a { athleteId: [{ev, tiempo, puesto, estado, entrada}] }
 function agruparPruebasPorAtleta(respuestas){
   const porAtleta = {};
-  (respuestas || []).forEach(({ ev, data }) => {
+  const yaEsta = (aid, ev) => (porAtleta[aid] || []).some(x => String(x.ev.id) === String(ev.id));
+
+  (respuestas || []).forEach(({ ev, data, entries }) => {
+    // Resultados, si ya los hay
     const grupos = (data && data.agegroups) || [];
     grupos.forEach(g => (g.results || []).forEach(r => {
       const aid = String(r.athleteid || r.uniqueid || '');
@@ -2270,7 +2273,21 @@ function agruparPruebasPorAtleta(respuestas){
         estado: r.entrystatus || ''
       });
     }));
+
+    // Inscripciones: antes de que haya resultados, para saber qué nada cada uno
+    ((entries && entries.entries) || []).forEach(e => {
+      const aid = String(e.athleteid || e.uniqueid || '');
+      if(!aid || yaEsta(aid, ev)) return;
+      (porAtleta[aid] = porAtleta[aid] || []).push({
+        ev,
+        tiempo: '',
+        entrada: e.entrytime || '',
+        puesto: -1,
+        estado: 'Inscrito'
+      });
+    });
   });
+
   Object.values(porAtleta).forEach(lista => {
     lista.sort((a, b) => (parseInt(a.ev.number) || 0) - (parseInt(b.ev.number) || 0));
   });
@@ -2291,9 +2308,15 @@ async function cargarPruebasAtletas(onProgreso){
       const trozo = eventos.slice(i, i + lote);
       const res = await Promise.all(trozo.map(async ev => {
         try{
-          const r = await fetch(`${LIVE_BASE}/meets/${meet}/results/${ev.id}.json?t=${Date.now()}`);
-          if(!r.ok) return null;
-          return { ev, data: await r.json() };
+          // Resultados y, además, la lista de inscritos de esa prueba
+          const [rr, re] = await Promise.all([
+            fetch(`${LIVE_BASE}/meets/${meet}/results/${ev.id}.json?t=${Date.now()}`).catch(() => null),
+            fetch(`${LIVE_BASE}/meets/${meet}/entries/${ev.id}.json?t=${Date.now()}`).catch(() => null)
+          ]);
+          const data = (rr && rr.ok) ? await rr.json() : null;
+          const entries = (re && re.ok) ? await re.json() : null;
+          if(!data && !entries) return null;
+          return { ev, data, entries };
         }catch(e){ return null; }
       }));
       res.filter(Boolean).forEach(x => respuestas.push(x));
