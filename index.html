@@ -517,7 +517,13 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
       <div id="admEstado" style="font-size:17px;color:#5a6b7d;margin-bottom:10px;line-height:1.4;"></div>
       <div id="admLista"></div>
       <button class="btn-primary" style="margin-top:12px;" onclick="guardarAdmin()">Publicar cambios</button>
-      <details style="margin-top:18px;">
+      <details style="margin-top:18px;" ontoggle="if(this.open)renderInvitacionesAdmin()">
+      <summary style="cursor:pointer;font-size:19px;color:var(--agua-light);">Invitaciones de entrenador</summary>
+      <div style="font-size:18px;color:#5a6b7d;margin:8px 0;line-height:1.5;">El registro crea siempre un nadador. Solo con un código válido se pasa a entrenador.</div>
+      <button class="btn-primary" style="margin-bottom:10px;" onclick="crearInvitacion()">➕ Crear invitación</button>
+      <div id="admInvitaciones"></div>
+    </details>
+  <details style="margin-top:18px;">
         <summary style="cursor:pointer;font-size:18px;color:var(--agua-light);">Subir el PDF de la federación</summary>
         <div style="font-size:16px;color:#5a6b7d;margin:8px 0;line-height:1.6;">
           Lee el PDF de mínimas, te dice cuántas filas reconoce y las publica si aceptas. Si no reconoce el formato, usa el CSV.
@@ -593,13 +599,7 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
         <input class="input-field" id="campPlazo" type="date" style="margin-bottom:8px;font-size:17px;">
         <button class="btn-primary" onclick="guardarCampeonatoAdmin()">Guardar campeonato</button>
         <div id="admCampeonatos" style="margin-top:12px;"></div>
-        <details style="margin-top:18px;" ontoggle="if(this.open)renderInvitacionesAdmin()">
-        <summary style="cursor:pointer;font-size:22px;color:var(--agua-light);">Invitaciones de entrenador</summary>
-        <div style="font-size:19px;color:#5a6b7d;margin:8px 0;line-height:1.5;">El registro crea siempre un nadador. Solo con un código válido se pasa a entrenador.</div>
-        <button class="btn-primary" style="margin-bottom:10px;" onclick="crearInvitacion()">➕ Crear invitación</button>
-        <div id="admInvitaciones"></div>
-      </details>
-<button class="btn-danger" style="margin-top:10px;" onclick="borrarTodosCampeonatos()">🗑️ Borrar todos los campeonatos</button>
+        <button class="btn-danger" style="margin-top:10px;" onclick="borrarTodosCampeonatos()">🗑️ Borrar todos los campeonatos</button>
         <details style="margin-top:16px;">
           <summary style="cursor:pointer;font-size:17px;color:var(--agua-light);">O pegar el texto de la página</summary>
           <textarea id="admCalTexto" rows="6" placeholder="Copia la página de la FNCV y pégala aquí" style="width:100%;margin-top:8px;background:rgba(26,26,46,.05);border:1px solid var(--card-border);border-radius:10px;padding:10px;font-family:ui-monospace,monospace;font-size:15px;color:inherit;outline:none;"></textarea>
