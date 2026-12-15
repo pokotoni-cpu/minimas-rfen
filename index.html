@@ -241,6 +241,13 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
           <option value="entrenador">Entrenador/a</option>
         </select>
       </div>
+      <div class="input-group" id="campoCodigo" style="display:none;">
+        <label>Código de invitación</label>
+        <input class="input-field" id="rCodigo" placeholder="Te lo tiene que dar el administrador" style="font-size:20px;">
+        <div style="font-size:17px;color:#93a3b5;margin-top:4px;">
+          Para entrar como entrenador hace falta un código. Pídelo a quien lleva la app.
+        </div>
+      </div>
       <div id="camposNadador">
         <div class="input-group" style="margin-bottom:0;">
           <label>Año de nacimiento</label>
@@ -586,7 +593,13 @@ select.input-field option{background:#ffffff;color:var(--texto-principal);}
         <input class="input-field" id="campPlazo" type="date" style="margin-bottom:8px;font-size:17px;">
         <button class="btn-primary" onclick="guardarCampeonatoAdmin()">Guardar campeonato</button>
         <div id="admCampeonatos" style="margin-top:12px;"></div>
-        <button class="btn-danger" style="margin-top:10px;" onclick="borrarTodosCampeonatos()">🗑️ Borrar todos los campeonatos</button>
+        <details style="margin-top:18px;" ontoggle="if(this.open)renderInvitacionesAdmin()">
+        <summary style="cursor:pointer;font-size:22px;color:var(--agua-light);">Invitaciones de entrenador</summary>
+        <div style="font-size:19px;color:#5a6b7d;margin:8px 0;line-height:1.5;">El registro crea siempre un nadador. Solo con un código válido se pasa a entrenador.</div>
+        <button class="btn-primary" style="margin-bottom:10px;" onclick="crearInvitacion()">➕ Crear invitación</button>
+        <div id="admInvitaciones"></div>
+      </details>
+<button class="btn-danger" style="margin-top:10px;" onclick="borrarTodosCampeonatos()">🗑️ Borrar todos los campeonatos</button>
         <details style="margin-top:16px;">
           <summary style="cursor:pointer;font-size:17px;color:var(--agua-light);">O pegar el texto de la página</summary>
           <textarea id="admCalTexto" rows="6" placeholder="Copia la página de la FNCV y pégala aquí" style="width:100%;margin-top:8px;background:rgba(26,26,46,.05);border:1px solid var(--card-border);border-radius:10px;padding:10px;font-family:ui-monospace,monospace;font-size:15px;color:inherit;outline:none;"></textarea>
@@ -1563,6 +1576,8 @@ function setAuthTab(tab,btn){
 function toggleCamposNadador(){
   const esE=document.getElementById('rRol').value==='entrenador';
   document.getElementById('camposNadador').style.display=esE?'none':'block';
+  const cod=document.getElementById('campoCodigo');
+  if(cod) cod.style.display=esE?'block':'none';
 }
 function entrarDemo(){
   // Usuario demo de solo lectura
@@ -1636,7 +1651,7 @@ async function doRegistro(){
       // Sin esto, el enlace del correo apunta a la URL configurada en
       // Supabase (que por defecto es localhost:3000).
       emailRedirectTo: window.location.origin + '/',
-      data:{nombre,club,ano,sexo,rol,consentimiento,territorio}
+      data:{nombre,club,ano,sexo,rol:"nadador",consentimiento,territorio,codigo_invitacion:(rol==="entrenador"?(document.getElementById("rCodigo")?.value||"").trim().toUpperCase():"")}
     }
   });
   if(error){err.textContent=error.message;err.style.display='block';return;}
@@ -1733,7 +1748,23 @@ window.addEventListener('load',async()=>{
   inicializarSelectorComunidades();
   inicializarSelectoresTemporada();
   const{data:{session}}=await sb.auth.getSession();
-  if(session){sesion=session;await cargarPerfil(session.user.id);await cargarMinimas();iniciarApp();}
+  async function canjearInvitacionSiHay(session){
+  // El registro crea siempre un nadador. Si el alta traía un código de
+  // invitación, se canjea aquí, ya con sesión.
+  const codigo = (session?.user?.user_metadata?.codigo_invitacion || '').trim();
+  if(!codigo || !usuario) return;
+  if(['entrenador','admin','admin_federacion'].includes(usuario.rol)) return;
+
+  try{
+    const { data: r } = await sb.rpc('canjear_invitacion', { p_codigo: codigo });
+    if(r === 'ok'){ await cargarPerfil(session.user.id); showToast('Rol de entrenador activado'); }
+    else if(r === 'usada') showToast('Ese código ya se ha usado', true);
+    else if(r === 'caducada') showToast('Ese código ha caducado', true);
+    else if(r === 'no_existe') showToast('Código de invitación no válido', true);
+  }catch(e){ console.warn('invitación:', e.message); }
+}
+
+  if(session){sesion=session;await cargarPerfil(session.user.id);await canjearInvitacionSiHay(session);await cargarMinimas();iniciarApp();}
 });
 
 // -- NAVEGACIÓN -------------------------------------------
@@ -7301,6 +7332,86 @@ async function importarCalendarioRfen(){
   }finally{
     if(boton) boton.disabled = false;
   }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   INVITACIONES DE ENTRENADOR (solo administradores)
+   ──────────────────────────────────────────────────────────────────────────
+   Crear, ver y borrar códigos de invitación. La seguridad está en la base:
+   RLS solo deja leer/escribir `invitaciones` a admin y admin_federacion, y
+   la función `canjear_invitacion` es la única que puede cambiar un rol.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+function codigoInvitacion(){
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // sin I, O, 0, 1
+  let s = '';
+  const rnd = new Uint32Array(6);
+  crypto.getRandomValues(rnd);
+  for(let i = 0; i < 6; i++) s += abc[rnd[i] % abc.length];
+  return 'ENT-' + s;
+}
+
+async function renderInvitacionesAdmin(){
+  const cont = document.getElementById('admInvitaciones');
+  if(!cont) return;
+  cont.innerHTML = '<div style="font-size:17px;color:#93a3b5;">Cargando…</div>';
+
+  const { data, error } = await sb.from('invitaciones')
+    .select('codigo,rol,nota,creado_en,caduca,usado_por,usado_en')
+    .order('creado_en', { ascending: false });
+
+  if(error){
+    cont.innerHTML = '<div style="font-size:17px;color:#b02a37;">' + esc(error.message) + '</div>';
+    return;
+  }
+
+  const filas = (data || []).map(i => {
+    const usado = !!i.usado_por;
+    const caducada = i.caduca && i.caduca < new Date().toISOString().slice(0, 10);
+    const estado = usado ? '✅ usado' : (caducada ? '⌛ caducado' : '🟢 disponible');
+    return `<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f1f5f9;">
+      <div style="flex:1;min-width:0;">
+        <div style="font-family:monospace;font-size:19px;font-weight:600;">${esc(i.codigo)}</div>
+        <div style="font-size:16px;color:#93a3b5;">${estado}${i.nota ? ' · ' + esc(i.nota) : ''}${i.caduca ? ' · caduca ' + esc(i.caduca) : ''}</div>
+      </div>
+      ${!usado ? `<button onclick="copiarInvitacion('${escJs(i.codigo)}')" style="background:none;border:1px solid var(--card-border);border-radius:8px;padding:4px 8px;font-size:16px;cursor:pointer;">copiar</button>` : ''}
+      <button onclick="borrarInvitacion('${escJs(i.codigo)}')" style="background:none;border:none;color:#d6283f;font-size:20px;cursor:pointer;" title="Borrar">🗑</button>
+    </div>`;
+  }).join('');
+
+  cont.innerHTML = (filas || '<div style="font-size:17px;color:#93a3b5;">Todavía no hay invitaciones.</div>');
+}
+
+function copiarInvitacion(codigo){
+  try{ navigator.clipboard.writeText(codigo); showToast('Código copiado'); }
+  catch(e){ showToast('Código: ' + codigo); }
+}
+
+async function crearInvitacion(){
+  const nota = prompt('¿Para quién es? (opcional)') || '';
+  const caduca = prompt('¿Fecha de caducidad? (AAAA-MM-DD, vacío = no caduca)', '');
+
+  const fila = {
+    codigo: codigoInvitacion(),
+    rol: 'entrenador',
+    nota: nota.slice(0, 120) || null,
+    caduca: caduca && /^\d{4}-\d{2}-\d{2}$/.test(caduca) ? caduca : null,
+    creado_por: sesion?.user?.id || null
+  };
+
+  const { error } = await sb.from('invitaciones').insert(fila);
+  if(error){ showToast('Error: ' + error.message, true); return; }
+
+  showToast('Invitación creada: ' + fila.codigo);
+  await renderInvitacionesAdmin();
+}
+
+async function borrarInvitacion(codigo){
+  if(!confirm('¿Borrar la invitación ' + codigo + '?')) return;
+  const { error } = await sb.from('invitaciones').delete().eq('codigo', codigo);
+  if(error){ showToast('Error: ' + error.message, true); return; }
+  showToast('Invitación borrada');
+  await renderInvitacionesAdmin();
 }
 
 </script>
