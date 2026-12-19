@@ -2702,6 +2702,22 @@ async function renderVistaResultados(){
       grupos.push({nombre: getAgegroupStr(ev), results:data});
     }
 
+    // Si aún no hay resultados, los inscritos están en heats: ahí va la serie y
+    // la calle de cada uno. Sin esto la prueba aparecía como "Sin inscritos".
+    if(!grupos.length){
+      try{
+        const heatData = await fetch(`${LIVE_BASE}/meets/${liveCompeticionActual}/heats/${eid}.json?t=${Date.now()}`).then(r=>r.json());
+        const heats = Array.isArray(heatData.heats) ? heatData.heats : [];
+        const inscritos = [];
+        heats.forEach(h => (h.entries||[]).forEach(e => {
+          inscritos.push({...e, heatinfo: h.heatinfo || {code: h.code}, swimtime:'', place:-1});
+        }));
+        if(inscritos.length){
+          grupos.push({nombre: getAgegroupStr(ev), results: inscritos});
+        }
+      }catch(e2){}
+    }
+
     const miClub=(usuario?.club||'').toUpperCase();
     const filtrarClub=lista=>liveFiltro==='club'
       ?lista.filter(r=>liveMiClubCode && String(r.clubid)===String(liveMiClubCode))
