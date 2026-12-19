@@ -7444,7 +7444,10 @@ function iconoEstilo(estilo, alto){
   const src = ICONOS_ESTILO[estilo];
   if(!src) return '';
   const h = alto || 30;
-  return `<img src="${src}" alt="${estilo}" style="height:${h}px;width:auto;vertical-align:middle;flex-shrink:0;pointer-events:none;">`;
+  // El de Estilos es casi cuadrado (97x96) y los demás son anchos (180x96):
+  // a igual altura parece más pequeño. Se compensa un 30 %.
+  const hh = estilo === 'Estilos' ? Math.round(h * 1.3) : h;
+  return `<img src="${src}" alt="${estilo}" style="height:${hh}px;width:auto;vertical-align:middle;flex-shrink:0;pointer-events:none;">`;
 }
 
 function pintarIconosEstilo(){
