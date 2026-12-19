@@ -2962,7 +2962,7 @@ async function abrirPerfilNadadorLive(athleteId){
                   const heats=Array.isArray(heatData.heats)?heatData.heats:[];
                   heats.forEach(h=>{
                     (h.entries||[]).forEach(e=>{
-                      todosR.push({...e, swimtime:'', place:-1, _soloInscrito:true});
+                      todosR.push({...e, heatinfo:h.heatinfo||{code:h.code}, swimtime:'', place:-1, _soloInscrito:true});
                     });
                   });
                 }catch(e2){}
